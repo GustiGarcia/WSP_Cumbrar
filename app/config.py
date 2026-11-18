@@ -1,0 +1,67 @@
+"""
+Configuración de la aplicación.
+
+Todas las claves y parámetros se leen del archivo .env (o de variables de
+entorno del sistema). NUNCA se escriben claves en el código.
+
+pydantic-settings se encarga de:
+- leer el .env,
+- convertir los tipos (por ejemplo "true" -> True),
+- avisar con un error claro si falta algo obligatorio.
+"""
+from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Configuracion(BaseSettings):
+    # Leemos el archivo .env. Los nombres no distinguen mayúsculas:
+    # WHATSAPP_TOKEN en el .env se carga en el campo whatsapp_token.
+    # extra="ignore": si el .env tiene variables que todavía no usamos, no falla.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    # --- WhatsApp Cloud API (Meta) ---
+    whatsapp_token: str = ""            # token de acceso para enviar mensajes
+    whatsapp_phone_number_id: str = ""  # ID del número desde el que responde el bot
+    whatsapp_verify_token: str = ""     # texto inventado por nosotros, igual al cargado en Meta
+    graph_api_version: str = "v24.0"    # versión de la Graph API de Meta
+
+    # --- Seguridad: firma X-Hub-Signature-256 (opcional) ---
+    verificar_firma: bool = False
+    meta_app_secret: str = ""
+
+    # --- Varios ---
+    log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def _revisar_valores(self):
+        """Valida la configuración apenas se carga, para fallar temprano y claro."""
+        obligatorios = {
+            "WHATSAPP_TOKEN": self.whatsapp_token,
+            "WHATSAPP_PHONE_NUMBER_ID": self.whatsapp_phone_number_id,
+            "WHATSAPP_VERIFY_TOKEN": self.whatsapp_verify_token,
+        }
+        faltantes = [nombre for nombre, valor in obligatorios.items() if not valor]
+        if faltantes:
+            raise ValueError(
+                "Faltan valores en el .env: " + ", ".join(faltantes)
+            )
+
+        # Si se pide verificar la firma, el App Secret es obligatorio.
+        if self.verificar_firma and not self.meta_app_secret:
+            raise ValueError(
+                "VERIFICAR_FIRMA=true requiere completar META_APP_SECRET en el .env"
+            )
+        return self
+
+
+@lru_cache
+def obtener_configuracion() -> Configuracion:
+    """
+    Devuelve la configuración. Se lee una sola vez y queda en memoria
+    (@lru_cache), así no se abre el .env en cada mensaje.
+    """
+    return Configuracion()
