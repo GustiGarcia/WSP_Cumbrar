@@ -23,6 +23,7 @@ from app.logs import configurar_logs, resumir
 from app.meta_parser import extraer_mensajes
 from app.procesador import obtener_filtro, procesar_mensaje
 from app.seguridad import firma_valida
+from app.skills import cargar_skill
 
 log = logging.getLogger("app.main")
 
@@ -45,6 +46,16 @@ async def ciclo_de_vida(app: FastAPI):
     # Cargamos la lista de autorizados al arrancar: así el log ya muestra
     # cuántos números hay (o avisa si falta el archivo).
     obtener_filtro(config.archivo_autorizados).fuente.obtener_numeros()
+
+    if config.modo_respuesta == "ia":
+        log.info(
+            "Modo IA: proveedor=%s | modelo=%s | búsqueda web=%s | skill=%s",
+            config.proveedor_ia, config.gemini_modelo,
+            "sí" if config.ia_busqueda_web else "no", config.archivo_skill,
+        )
+        cargar_skill(config.archivo_skill)  # si falta la skill, falla al arrancar
+    else:
+        log.info("Modo ECO: se responde el mismo texto recibido")
     yield
 
 

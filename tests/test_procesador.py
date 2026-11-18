@@ -8,6 +8,7 @@ import pytest
 
 import app.procesador as procesador
 from app.config import Configuracion
+from app.ia.base import Fuente, RespuestaIA
 from app.meta_parser import MensajeEntrante
 
 
@@ -48,4 +49,59 @@ def test_autorizado_recibe_eco(config, enviados):
 
 def test_no_autorizado_no_recibe_nada(config, enviados):
     asyncio.run(procesador.procesar_mensaje(mensaje("5491199999999"), config))
+    assert enviados == []
+
+
+# ---------- Modo IA (con un proveedor falso) ----------
+
+class ProveedorFalso:
+    nombre = "falso"
+
+    def __init__(self, falla=False):
+        self.falla = falla
+        self.recibido = None
+
+    async def responder(self, pregunta, instrucciones):
+        if self.falla:
+            raise RuntimeError("la IA no responde")
+        self.recibido = (pregunta, instrucciones)
+        return RespuestaIA(texto="**Perfil**", fuentes=[Fuente("a.com", "https://a.com")])
+
+
+@pytest.fixture
+def config_ia(config, tmp_path):
+    skill = tmp_path / "skill.md"
+    skill.write_text("Reglas de la skill", encoding="utf-8")
+    return config.model_copy(update={
+        "modo_respuesta": "ia", "gemini_api_key": "clave", "archivo_skill": str(skill),
+    })
+
+
+def test_modo_ia_responde_con_la_ia_y_la_skill(config_ia, enviados, monkeypatch):
+    falso = ProveedorFalso()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    asyncio.run(procesador.procesar_mensaje(mensaje("5491112345678"), config_ia))
+
+    assert falso.recibido == ("hola", "Reglas de la skill")
+    numero, texto = enviados[0]
+    assert texto.startswith("*Perfil*")
+    assert "https://a.com" in texto
+
+
+def test_si_la_ia_falla_se_avisa_al_usuario(config_ia, enviados, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorFalso(falla=True))
+
+    asyncio.run(procesador.procesar_mensaje(mensaje("5491112345678"), config_ia))
+
+    assert enviados == [("5491112345678", procesador.MENSAJE_ERROR_IA)]
+
+
+def test_no_autorizado_no_gasta_ia(config_ia, enviados, monkeypatch):
+    falso = ProveedorFalso()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    asyncio.run(procesador.procesar_mensaje(mensaje("5491199999999"), config_ia))
+
+    assert falso.recibido is None
     assert enviados == []

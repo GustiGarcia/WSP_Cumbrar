@@ -10,6 +10,7 @@ pydantic-settings se encarga de:
 - avisar con un error claro si falta algo obligatorio.
 """
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,6 +38,17 @@ class Configuracion(BaseSettings):
     # Archivo con un número por línea (ruta relativa a la carpeta del proyecto).
     archivo_autorizados: str = "data/autorizados.txt"
 
+    # --- Respuestas ---
+    # "eco" devuelve el mismo texto; "ia" consulta al proveedor de IA.
+    modo_respuesta: Literal["eco", "ia"] = "eco"
+    proveedor_ia: str = "gemini"               # ver app/ia/fabrica.py
+    archivo_skill: str = "skills/perfil_empresa.md"
+    ia_busqueda_web: bool = True               # buscar en Google para tener fuentes reales
+
+    # --- Gemini (Google AI Studio) ---
+    gemini_api_key: str = ""
+    gemini_modelo: str = "gemini-flash-latest"
+
     # --- Varios ---
     log_level: str = "INFO"
 
@@ -53,6 +65,10 @@ class Configuracion(BaseSettings):
             raise ValueError(
                 "Faltan valores en el .env: " + ", ".join(faltantes)
             )
+
+        # En modo IA con Gemini, la clave de Gemini es obligatoria.
+        if self.modo_respuesta == "ia" and self.proveedor_ia == "gemini" and not self.gemini_api_key:
+            raise ValueError("MODO_RESPUESTA=ia con Gemini requiere GEMINI_API_KEY en el .env")
 
         # Si se pide verificar la firma, el App Secret es obligatorio.
         if self.verificar_firma and not self.meta_app_secret:

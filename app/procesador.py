@@ -6,18 +6,26 @@ Meta antes de llegar acá, así que esto puede tardar sin problema.
 
 Flujo:
     1. ¿El número está autorizado?  -> si no, no se responde nada.
-    2. Generar la respuesta (hoy: eco. [Etapa 3]: IA según el .env).
+    2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
     3. Enviar la respuesta por WhatsApp.
 """
 import logging
+import time
 from functools import lru_cache
 
 from app.autorizados import FiltroAutorizados, FuenteArchivo
 from app.config import Configuracion
+from app.ia.base import formatear_para_whatsapp
+from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
+from app.skills import cargar_skill
 from app.whatsapp_client import enviar_texto
 
 log = logging.getLogger(__name__)
+
+MENSAJE_ERROR_IA = (
+    "No pude procesar tu consulta en este momento. Probá de nuevo en unos minutos."
+)
 
 
 @lru_cache
@@ -34,6 +42,23 @@ def generar_respuesta_eco(texto: str) -> str:
     return texto
 
 
+async def generar_respuesta_ia(texto: str, config: Configuracion) -> str:
+    """Le pasa la pregunta a la IA junto con la skill y formatea la respuesta."""
+    proveedor = obtener_proveedor(config)
+    instrucciones = cargar_skill(config.archivo_skill)
+
+    inicio = time.perf_counter()
+    respuesta = await proveedor.responder(texto, instrucciones)
+    segundos = time.perf_counter() - inicio
+
+    log.info(
+        "IA (%s) respondió en %.1f s | tokens entrada=%d salida=%d | fuentes=%d",
+        proveedor.nombre, segundos, respuesta.tokens_entrada,
+        respuesta.tokens_salida, len(respuesta.fuentes),
+    )
+    return formatear_para_whatsapp(respuesta)
+
+
 async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> None:
     # try/except: un error en un mensaje no debe tirar abajo el servidor.
     try:
@@ -45,7 +70,16 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
             return
 
         # 2) Generar la respuesta
-        respuesta = generar_respuesta_eco(mensaje.texto)
+        if config.modo_respuesta == "ia":
+            try:
+                respuesta = await generar_respuesta_ia(mensaje.texto, config)
+            except Exception:
+                # Si la IA falla (clave inválida, sin cuota, caída), avisamos
+                # al usuario en vez de dejarlo sin respuesta.
+                log.exception("Falló la IA para el mensaje %s", mensaje.id)
+                respuesta = MENSAJE_ERROR_IA
+        else:
+            respuesta = generar_respuesta_eco(mensaje.texto)
 
         # 3) Enviarla
         await enviar_texto(config, mensaje.numero, respuesta)

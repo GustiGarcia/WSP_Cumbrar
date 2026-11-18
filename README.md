@@ -3,13 +3,13 @@
 Servidor en Python que recibe mensajes de WhatsApp por la **WhatsApp Cloud API** de Meta y los responde.
 Es la versión "con código propio" del prototipo hecho en n8n.
 
-**Estado actual: Etapa 2 — eco solo para números autorizados.**
+**Estado actual: Etapa 3 — respuestas con Gemini y la skill "perfil de empresa", solo para autorizados.**
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 1 | Verificación de Meta, recepción, eco, duplicados, firma opcional, números AR | ✅ |
 | 2 | Filtro de números autorizados (archivo; después Google Sheets) | ✅ |
-| 3 | Respuestas con IA (GPT Luna / Gemini) + skill "perfil de empresa" | pendiente |
+| 3 | Respuestas con IA (Gemini; preparado para GPT Luna u otros) + skill "perfil de empresa" | ✅ |
 | 4 | Docker + docker-compose | pendiente |
 
 ---
@@ -25,7 +25,8 @@ WhatsApp ──> Meta ──POST──> ngrok ──> FastAPI /webhook/whatsapp
                                          ├─ responde 200 a Meta ENSEGUIDA
                                          └─ en segundo plano:
                                               ├─ ¿autorizado? si no, no responde
-                                              └─ genera respuesta y la envía
+                                              ├─ genera respuesta: eco, o IA + skill (Markdown)
+                                              └─ la envía (dividida si supera 4000 caracteres)
                                                      │
                                          Graph API <─┘  POST /{phone_number_id}/messages
 ```
@@ -37,13 +38,20 @@ app/
   main.py            rutas GET/POST del webhook; responde 200 y agenda el trabajo
   config.py          lee el .env y valida que no falte nada
   meta_parser.py     extrae los mensajes de texto del JSON de Meta
-  procesador.py      filtra autorizados y decide qué responder (hoy: eco)
+  procesador.py      filtra autorizados y decide qué responder (eco o IA)
   autorizados.py     lista de números autorizados (fuente archivo; preparado para Sheets)
+  skills.py          lee la skill (instrucciones en Markdown)
+  ia/
+    base.py          interfaz común de proveedores + formato para WhatsApp
+    gemini.py        proveedor Gemini (con búsqueda en Google para las fuentes)
+    fabrica.py       elige el proveedor según PROVEEDOR_IA
   whatsapp_client.py envía mensajes por la Graph API (con reintento 549/54)
   telefonos.py       normalización de números de Argentina
   seguridad.py       verificación de la firma X-Hub-Signature-256
   duplicados.py      recuerda ids de mensajes ya procesados
   logs.py            formato de los logs en consola
+skills/
+  perfil_empresa.md  instrucciones de la IA: fuentes por dato, "No encontrado", formato
 data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
 tests/               tests con pytest
@@ -89,6 +97,11 @@ Completar:
 | `GRAPH_API_VERSION` | La versión que aparece en los ejemplos de curl del panel (ej. `v24.0`) |
 | `VERIFICAR_FIRMA` / `META_APP_SECRET` | Ver sección 7 |
 | `ARCHIVO_AUTORIZADOS` | Ruta de la lista de números (por defecto `data/autorizados.txt`) |
+| `MODO_RESPUESTA` | `eco` para probar la conexión; `ia` para responder con Gemini |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com) → Get API key |
+| `GEMINI_MODELO` | `gemini-flash-latest` (el Flash más nuevo) o un modelo fijo de la lista de AI Studio |
+| `IA_BUSQUEDA_WEB` | `true` para que Gemini busque en Google y devuelva fuentes reales |
+| `ARCHIVO_SKILL` | Instrucciones de la IA (por defecto `skills/perfil_empresa.md`) |
 
 ### Lista de autorizados
 
@@ -191,6 +204,80 @@ y te llega "hola" de vuelta. Un audio o una imagen se ignoran con un log.
 
 Tests específicos: `pytest tests/test_autorizados.py tests/test_procesador.py -v`
 
+### Cómo probar la Etapa 3 (Gemini)
+
+1. En el `.env`: `MODO_RESPUESTA=ia` y tu `GEMINI_API_KEY`. Reiniciar el servidor; tiene que mostrar
+   `Modo IA: proveedor=gemini | modelo=... | búsqueda web=sí | skill=skills/perfil_empresa.md`.
+2. Mandá por WhatsApp: `perfil de Mercado Libre`. En la consola:
+   ```
+   RECIBIDO <- 5491112345678 (Ana) | perfil de Mercado Libre
+   IA (gemini) respondió en 6.3 s | tokens entrada=812 salida=402 | fuentes=4
+   ENVIADO  -> 541112345678 | *Perfil: Mercado Libre* ...
+   ```
+   La respuesta trae cada dato con su fuente y, al final, *Fuentes web consultadas* con los links.
+3. Probá un dato que no exista (por ejemplo una empresa inventada): tiene que decir **No encontrado**.
+4. Editá `skills/perfil_empresa.md` (por ejemplo agregá un campo) y volvé a preguntar: el cambio se aplica
+   **sin reiniciar**.
+5. Poné una `GEMINI_API_KEY` inválida: el usuario recibe "No pude procesar tu consulta..." y el error queda en el log.
+
+---
+
+## La IA: skill y proveedores
+
+### Skill
+
+La skill es un archivo Markdown con las instrucciones para la IA ([skills/perfil_empresa.md](skills/perfil_empresa.md)):
+cada dato con su fuente, "No encontrado" si falta algo, no inventar fuentes y formato de WhatsApp.
+Se puede ajustar sin saber programar.
+
+### Fuentes reales
+
+Con `IA_BUSQUEDA_WEB=true`, Gemini usa la herramienta **Google Search** antes de responder ("grounding").
+La API devuelve qué páginas consultó y el bot las agrega al final del mensaje. Sin búsqueda, el modelo
+respondería de memoria y podría inventar fuentes.
+
+> Los links que devuelve Google son redirecciones (`vertexaisearch.cloud.google.com/...`): funcionan, pero son largos.
+> Revisá también las condiciones de uso de Grounding with Google Search (piden mostrar las sugerencias de búsqueda
+> de Google en las interfaces que lo permitan).
+
+### Agregar otro proveedor (por ejemplo GPT Luna de OpenAI)
+
+El procesador solo conoce la **interfaz** `ProveedorIA` (`app/ia/base.py`): un método
+`responder(pregunta, instrucciones)` que devuelve un `RespuestaIA` (texto, fuentes, tokens).
+
+1. `pip install openai` y sumarlo a `requirements.txt`.
+2. Crear `app/ia/openai.py`:
+   ```python
+   from openai import AsyncOpenAI
+   from app.ia.base import RespuestaIA
+
+   class ProveedorOpenAI:
+       nombre = "openai"
+
+       def __init__(self, api_key: str, modelo: str):
+           self.modelo = modelo
+           self._cliente = AsyncOpenAI(api_key=api_key)
+
+       async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
+           r = await self._cliente.responses.create(
+               model=self.modelo, instructions=instrucciones, input=pregunta,
+           )
+           return RespuestaIA(texto=r.output_text,
+                              tokens_entrada=r.usage.input_tokens,
+                              tokens_salida=r.usage.output_tokens)
+   ```
+   (Para tener fuentes web también con OpenAI, se agrega su herramienta de búsqueda web y se leen las citas.)
+3. Agregar `openai_api_key` y `openai_modelo` en `app/config.py` y en `.env.example`.
+4. Descomentar el bloque `openai` en `app/ia/fabrica.py` y sumar `"openai"` a `PROVEEDORES_DISPONIBLES`.
+5. En el `.env`: `PROVEEDOR_IA=openai`. El resto del bot no cambia.
+
+### Costos y privacidad
+
+- Cada consulta registra en el log los tokens de entrada y salida, para estimar el gasto real.
+- El nivel **gratuito** de la API de Gemini puede usar los datos para mejorar los productos de Google.
+  Con datos de clientes de la consultora, conviene activar la facturación (nivel pago).
+- A los números no autorizados no se les consulta la IA: no generan costo.
+
 ---
 
 ## 7. Verificación de firma (opcional)
@@ -233,5 +320,7 @@ del panel de Meta.
 - **Google Sheets (pendiente):** el filtro no depende de dónde sale la lista. Para usar una planilla hay que
   escribir una clase `FuenteGoogleSheets` con el método `obtener_numeros()` (con caché de unos minutos para no
   consultar la planilla en cada mensaje) y elegirla en `obtener_filtro()` de `app/procesador.py`.
+- **Sin memoria de conversación:** cada mensaje se responde por separado (la IA no recuerda el mensaje anterior).
+- **Solo texto:** audios, imágenes y documentos se ignoran por ahora.
 - **Segundo plano:** `BackgroundTasks` corre dentro del mismo proceso. Alcanza para este volumen; si el servidor
   se apaga a mitad de una tarea, ese mensaje no se responde.

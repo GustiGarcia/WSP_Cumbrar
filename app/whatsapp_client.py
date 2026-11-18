@@ -15,9 +15,32 @@ log = logging.getLogger(__name__)
 
 TIMEOUT_SEGUNDOS = 15
 
+# WhatsApp acepta hasta 4096 caracteres por mensaje. Dejamos margen.
+LARGO_MAXIMO = 4000
+
 # Códigos de error de Meta que tratamos de forma especial.
 ERROR_NUMERO_NO_PERMITIDO = 131030  # el destinatario no está en la lista permitida
 ERROR_TOKEN_INVALIDO = 190          # token vencido o inválido
+
+
+def dividir_texto(texto: str, largo_maximo: int = LARGO_MAXIMO) -> list[str]:
+    """
+    Corta un texto largo en partes de hasta largo_maximo caracteres.
+    Intenta cortar en un salto de línea (o en un espacio) para no partir frases.
+    """
+    partes = []
+    resto = texto.strip()
+    while len(resto) > largo_maximo:
+        corte = resto.rfind("\n", 0, largo_maximo)
+        if corte <= 0:
+            corte = resto.rfind(" ", 0, largo_maximo)
+        if corte <= 0:
+            corte = largo_maximo  # una "palabra" larguísima: se corta donde sea
+        partes.append(resto[:corte].strip())
+        resto = resto[corte:].strip()
+    if resto:
+        partes.append(resto)
+    return partes
 
 
 def _leer_error(respuesta: httpx.Response) -> dict:
@@ -28,9 +51,59 @@ def _leer_error(respuesta: httpx.Response) -> dict:
         return {}
 
 
+async def _enviar_parte(
+    cliente: httpx.AsyncClient, url: str, cabeceras: dict, variantes: list[str], texto: str
+) -> str | None:
+    """
+    Envía UN mensaje. Prueba las variantes del número en orden si Meta
+    responde 131030. Devuelve el número que funcionó, o None si falló.
+    """
+    for intento, destino in enumerate(variantes, start=1):
+        cuerpo = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": destino,
+            "type": "text",
+            "text": {"preview_url": False, "body": texto},
+        }
+
+        try:
+            respuesta = await cliente.post(url, json=cuerpo, headers=cabeceras)
+        except httpx.HTTPError as error:
+            log.error("No se pudo conectar con la Graph API: %s", error)
+            return None
+
+        if respuesta.is_success:
+            log.info("ENVIADO  -> %s | %s", destino, resumir(texto))
+            return destino
+
+        error = _leer_error(respuesta)
+        codigo = error.get("code")
+
+        hay_otra_variante = intento < len(variantes)
+        if codigo == ERROR_NUMERO_NO_PERMITIDO and hay_otra_variante:
+            log.warning(
+                "Meta rechazó %s (131030: no está en la lista permitida). Reintento con %s",
+                destino, variantes[intento],
+            )
+            continue
+
+        if codigo == ERROR_TOKEN_INVALIDO:
+            log.error("Token de WhatsApp vencido o inválido: renovar WHATSAPP_TOKEN en el .env")
+
+        log.error(
+            "ERROR al enviar a %s: HTTP %s, código %s: %s",
+            destino, respuesta.status_code, codigo, error.get("message"),
+        )
+        return None
+
+    return None
+
+
 async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
     """
-    Envía un mensaje de texto. Devuelve True si Meta lo aceptó.
+    Envía un texto (dividido en varios mensajes si es muy largo).
+    Devuelve True si Meta aceptó todas las partes.
 
     Si Meta responde 131030 (número no permitido), reintenta con la otra
     variante del número argentino (con o sin 9). Ver app/telefonos.py.
@@ -44,44 +117,11 @@ async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
     variantes = variantes_para_envio(numero)
 
     async with httpx.AsyncClient(timeout=TIMEOUT_SEGUNDOS) as cliente:
-        for intento, destino in enumerate(variantes, start=1):
-            cuerpo = {
-                "messaging_product": "whatsapp",
-                "recipient_type": "individual",
-                "to": destino,
-                "type": "text",
-                "text": {"preview_url": False, "body": texto},
-            }
-
-            try:
-                respuesta = await cliente.post(url, json=cuerpo, headers=cabeceras)
-            except httpx.HTTPError as error:
-                log.error("No se pudo conectar con la Graph API: %s", error)
+        for parte in dividir_texto(texto, LARGO_MAXIMO):
+            destino_ok = await _enviar_parte(cliente, url, cabeceras, variantes, parte)
+            if destino_ok is None:
                 return False
+            # Ya sabemos qué formato del número acepta Meta: lo usamos para el resto.
+            variantes = [destino_ok]
 
-            if respuesta.is_success:
-                log.info("ENVIADO  -> %s | %s", destino, resumir(texto))
-                return True
-
-            error = _leer_error(respuesta)
-            codigo = error.get("code")
-
-            hay_otra_variante = intento < len(variantes)
-            if codigo == ERROR_NUMERO_NO_PERMITIDO and hay_otra_variante:
-                log.warning(
-                    "Meta rechazó %s (131030: no está en la lista permitida). "
-                    "Reintento con %s",
-                    destino, variantes[intento],
-                )
-                continue
-
-            if codigo == ERROR_TOKEN_INVALIDO:
-                log.error("Token de WhatsApp vencido o inválido: renovar WHATSAPP_TOKEN en el .env")
-
-            log.error(
-                "ERROR al enviar a %s: HTTP %s, código %s: %s",
-                destino, respuesta.status_code, codigo, error.get("message"),
-            )
-            return False
-
-    return False
+    return True

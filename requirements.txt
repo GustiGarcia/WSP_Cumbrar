@@ -5,5 +5,7 @@ uvicorn[standard]>=0.30
 httpx>=0.27
 # Lectura del .env
 pydantic-settings>=2.4
+# IA: SDK oficial de Gemini (Google AI Studio)
+google-genai>=1.0
 # Tests
 pytest>=8.0
