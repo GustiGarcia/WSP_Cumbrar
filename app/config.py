@@ -33,6 +33,10 @@ class Configuracion(BaseSettings):
     verificar_firma: bool = False
     meta_app_secret: str = ""
 
+    # --- Números autorizados ---
+    # Archivo con un número por línea (ruta relativa a la carpeta del proyecto).
+    archivo_autorizados: str = "data/autorizados.txt"
+
     # --- Varios ---
     log_level: str = "INFO"
 

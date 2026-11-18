@@ -1,6 +1,9 @@
 # Claves: NUNCA subir
 .env
 
+# Lista real de números autorizados (datos personales)
+data/autorizados.txt
+
 # Entorno virtual y archivos de Python
 .venv/
 venv/

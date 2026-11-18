@@ -1,0 +1,10 @@
+# Lista de números autorizados para usar el bot.
+# Copiar este archivo como data/autorizados.txt y cargar los números reales.
+# (autorizados.txt NO se sube a git: son datos personales)
+#
+# - Un número por línea, con código de país.
+# - Da igual si se escribe con o sin 9, con +, espacios o guiones.
+# - Lo que va después de # es un comentario (sirve para poner el nombre).
+# - Los cambios se toman solos, sin reiniciar el servidor.
+
++54 9 11 0000-0000   # Nombre Apellido - Área

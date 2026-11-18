@@ -21,7 +21,7 @@ from app.config import Configuracion, obtener_configuracion
 from app.duplicados import RegistroDuplicados
 from app.logs import configurar_logs, resumir
 from app.meta_parser import extraer_mensajes
-from app.procesador import procesar_mensaje
+from app.procesador import obtener_filtro, procesar_mensaje
 from app.seguridad import firma_valida
 
 log = logging.getLogger("app.main")
@@ -42,6 +42,9 @@ async def ciclo_de_vida(app: FastAPI):
         "Servidor listo. Webhook en %s | verificación de firma: %s",
         RUTA_WEBHOOK, "ACTIVADA" if config.verificar_firma else "desactivada",
     )
+    # Cargamos la lista de autorizados al arrancar: así el log ya muestra
+    # cuántos números hay (o avisa si falta el archivo).
+    obtener_filtro(config.archivo_autorizados).fuente.obtener_numeros()
     yield
 
 

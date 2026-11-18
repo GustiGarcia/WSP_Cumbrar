@@ -3,12 +3,12 @@
 Servidor en Python que recibe mensajes de WhatsApp por la **WhatsApp Cloud API** de Meta y los responde.
 Es la versión "con código propio" del prototipo hecho en n8n.
 
-**Estado actual: Etapa 1 — verificación del webhook + eco** (responde el mismo texto que recibe).
+**Estado actual: Etapa 2 — eco solo para números autorizados.**
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 1 | Verificación de Meta, recepción, eco, duplicados, firma opcional, números AR | ✅ |
-| 2 | Filtro de números autorizados (archivo; después Google Sheets) | pendiente |
+| 2 | Filtro de números autorizados (archivo; después Google Sheets) | ✅ |
 | 3 | Respuestas con IA (GPT Luna / Gemini) + skill "perfil de empresa" | pendiente |
 | 4 | Docker + docker-compose | pendiente |
 
@@ -23,7 +23,9 @@ WhatsApp ──> Meta ──POST──> ngrok ──> FastAPI /webhook/whatsapp
                                          ├─ extrae solo mensajes de TEXTO (ignora statuses)
                                          ├─ descarta duplicados (por id de mensaje)
                                          ├─ responde 200 a Meta ENSEGUIDA
-                                         └─ en segundo plano: genera respuesta y la envía
+                                         └─ en segundo plano:
+                                              ├─ ¿autorizado? si no, no responde
+                                              └─ genera respuesta y la envía
                                                      │
                                          Graph API <─┘  POST /{phone_number_id}/messages
 ```
@@ -35,12 +37,15 @@ app/
   main.py            rutas GET/POST del webhook; responde 200 y agenda el trabajo
   config.py          lee el .env y valida que no falte nada
   meta_parser.py     extrae los mensajes de texto del JSON de Meta
-  procesador.py      decide qué responder (hoy: eco)
+  procesador.py      filtra autorizados y decide qué responder (hoy: eco)
+  autorizados.py     lista de números autorizados (fuente archivo; preparado para Sheets)
   whatsapp_client.py envía mensajes por la Graph API (con reintento 549/54)
   telefonos.py       normalización de números de Argentina
   seguridad.py       verificación de la firma X-Hub-Signature-256
   duplicados.py      recuerda ids de mensajes ya procesados
   logs.py            formato de los logs en consola
+data/
+  autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
 tests/               tests con pytest
 ```
 
@@ -83,6 +88,26 @@ Completar:
 | `WHATSAPP_VERIFY_TOKEN` | Lo inventás vos. **Usá el mismo que tenías en n8n** |
 | `GRAPH_API_VERSION` | La versión que aparece en los ejemplos de curl del panel (ej. `v24.0`) |
 | `VERIFICAR_FIRMA` / `META_APP_SECRET` | Ver sección 7 |
+| `ARCHIVO_AUTORIZADOS` | Ruta de la lista de números (por defecto `data/autorizados.txt`) |
+
+### Lista de autorizados
+
+```powershell
+copy data\autorizados.example.txt data\autorizados.txt
+```
+
+Cargar un número por línea, con código de país. Da igual si se escribe con o sin 9, con `+`, espacios o guiones;
+lo que va después de `#` es un comentario:
+
+```
++54 9 11 1234-5678   # Ana - Administración
+543511234567         # Beto - Córdoba
+```
+
+- Los cambios se toman **sin reiniciar** el servidor (se relee el archivo cuando cambia su fecha de modificación).
+- Si el archivo no existe, **nadie** está autorizado (falla "cerrado", que es lo seguro).
+- A los números que no están en la lista **no se les responde nada**; solo queda un log `NO AUTORIZADO`.
+- `autorizados.txt` está en `.gitignore` porque contiene datos personales.
 
 > ⚠️ El token temporal del panel **vence a las 24 h**. Si un día el bot deja de responder y el log dice
 > "Token de WhatsApp vencido o inválido", hay que renovarlo. Para dejarlo funcionando: Business Manager →
@@ -153,6 +178,19 @@ mandá un texto al número de prueba. En la consola:
 
 y te llega "hola" de vuelta. Un audio o una imagen se ignoran con un log.
 
+### Cómo probar la Etapa 2 (filtro)
+
+1. Con tu número en `data/autorizados.txt`, mandá un mensaje: responde igual que antes.
+2. Comentá tu número (poné `#` adelante) y guardá, **sin reiniciar el servidor**. En la consola aparece
+   `Lista de autorizados cargada: N números` al llegar el próximo mensaje.
+3. Mandá otro mensaje: no llega respuesta y en la consola aparece:
+   ```
+   17:50:02 | INFO    | app.procesador | NO AUTORIZADO: 5491112345678 (Ana) -> no se responde
+   ```
+4. Sacá el `#`, guardá y volvé a probar: responde de nuevo.
+
+Tests específicos: `pytest tests/test_autorizados.py tests/test_procesador.py -v`
+
 ---
 
 ## 7. Verificación de firma (opcional)
@@ -180,7 +218,7 @@ Qué hace el código (`app/telefonos.py`):
 
 1. **Para enviar:** prueba primero el número tal como vino; si Meta responde 131030, reintenta con la otra
    variante (con o sin 9) y lo deja en el log.
-2. **Para comparar** (lista de autorizados, etapa 2): convierte todo a una forma única **con 9**, así
+2. **Para comparar** (lista de autorizados): convierte todo a una forma única **con 9**, así
    `541112345678` y `5491112345678` cuentan como el mismo número.
 
 Si ninguna de las dos variantes funciona, revisá cómo está cargado el número en la lista de destinatarios
@@ -192,5 +230,8 @@ del panel de Meta.
 
 - **Número de prueba:** solo puede enviar a **5 destinatarios** registrados. Para 9 personas hace falta un número propio.
 - **Duplicados:** los ids se recuerdan en memoria durante 1 hora. Si se reinicia el servidor, la lista empieza vacía.
+- **Google Sheets (pendiente):** el filtro no depende de dónde sale la lista. Para usar una planilla hay que
+  escribir una clase `FuenteGoogleSheets` con el método `obtener_numeros()` (con caché de unos minutos para no
+  consultar la planilla en cada mensaje) y elegirla en `obtener_filtro()` de `app/procesador.py`.
 - **Segundo plano:** `BackgroundTasks` corre dentro del mismo proceso. Alcanza para este volumen; si el servidor
   se apaga a mitad de una tarea, ese mensaje no se responde.
