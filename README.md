@@ -12,6 +12,8 @@ Es la versión "con código propio" del prototipo hecho en n8n.
 | 3 | Respuestas con IA (Gemini; preparado para GPT Luna u otros) + skill "perfil de empresa" | ✅ |
 | 4 | Docker + docker-compose | pendiente |
 
+Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
+
 ---
 
 ## 1. Cómo funciona

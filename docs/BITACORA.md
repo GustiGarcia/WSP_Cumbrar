@@ -1,0 +1,138 @@
+# Bitácora del proyecto: Asistente de WhatsApp (código propio)
+
+Registro de lo hecho, las decisiones tomadas y lo que queda por hacer **fuera del código y del `.env`**.
+Sirve como apoyo para la defensa y para retomar el trabajo.
+
+---
+
+## 1. Resumen del proyecto
+
+- **Qué es:** asistente de WhatsApp de uso interno para la consultora (unas 9 personas autorizadas).
+- **Por qué con código:** comparar con el prototipo hecho en n8n y mostrar programación en la defensa.
+- **Tecnología:** Python 3.10 + FastAPI, WhatsApp Cloud API (Meta), Gemini (Google AI Studio), pytest, git.
+- **Carpeta:** `G:\whatsapp Cumbrar`
+- **URL pública (ngrok):** `https://grant-impending-proven.ngrok-free.dev/webhook/whatsapp`
+
+---
+
+## 2. Registro de trabajo
+
+### 18/11/2026: Etapas 1, 2 y 3
+
+| Etapa | Qué se hizo | Rama / commit | Tests |
+|---|---|---|---|
+| 1 | Verificación del webhook (GET), recepción (POST), 200 inmediato + trabajo en segundo plano, descarte de duplicados, solo mensajes de texto, eco, firma `X-Hub-Signature-256` opcional, manejo de números 549/54 | `main` · `a0bf86d` | 32 |
+| 2 | Filtro de números autorizados (archivo `data/autorizados.txt`, se relee solo, falla "cerrado"), diseño con fuente intercambiable para Google Sheets | `etapa-2-autorizados` · `fc98cad` | 43 |
+| 3 | Respuestas con Gemini + skill `skills/perfil_empresa.md`, búsqueda en Google para fuentes reales, interfaz para sumar otros proveedores (GPT Luna), división de mensajes largos, log de tokens | `etapa-3-ia` · `08fd128` | 63 |
+
+**Verificado:** tests automáticos y arranque del servidor (incluida la verificación GET con `curl`).
+**No verificado todavía:** mensajes reales con Meta y consultas reales a Gemini (falta el `.env` con las claves).
+
+**Estado de las ramas:** cada etapa está encima de la anterior. `main` solo tiene la etapa 1.
+Cuando las pruebas den bien, se unen a `main`.
+
+---
+
+## 3. Decisiones tomadas (y por qué)
+
+| Decisión | Motivo |
+|---|---|
+| FastAPI + Python local (venv) para desarrollar; Docker al final | Más rápido para iterar y depurar; Docker queda para dejarlo instalado en un servidor |
+| Responder 200 enseguida y procesar en segundo plano | Si Meta no recibe el 200 a tiempo, reintenta y se duplican mensajes |
+| Además, descartar duplicados por id de mensaje | Meta igual puede reenviar un mensaje aunque haya recibido el 200 |
+| Números argentinos: comparar siempre "con 9"; enviar probando 549 y, ante el error 131030, 54 | Meta manda 549 pero a veces solo acepta enviar a 54 (o al revés) |
+| A los no autorizados no se les responde nada | No confirmar que el número es un bot y no gastar IA ni mensajes |
+| Sin archivo de autorizados, nadie está autorizado | Ante un error, es más seguro bloquear que dejar pasar a todos |
+| La lista de autorizados no se sube a git | Son datos personales |
+| La skill en un Markdown aparte | Se ajusta sin programar y se puede explicar fácil |
+| Gemini con búsqueda en Google (grounding) | Sin búsqueda, el modelo podría inventar las fuentes |
+| Interfaz `ProveedorIA` + fábrica | Cambiar a GPT Luna u otro proveedor sin tocar el resto del bot |
+| Solo Gemini por ahora | Elección del usuario; Luna queda documentado para sumar después |
+| Claves solo en `.env` (en `.gitignore`) | Nunca dejar claves en el código ni en git |
+
+---
+
+## 4. Supuestos que se corrigieron
+
+- **El número de prueba solo envía a 5 destinatarios.** Para las 9 personas hace falta un número propio.
+- **El token del panel de Meta vence a las 24 h.** Para producción hace falta un token de System User.
+- **Meta acepta una sola URL de webhook por app:** o recibe n8n o recibe este servidor.
+- **Una IA sin búsqueda no garantiza fuentes reales.** Por eso se usa la búsqueda en Google.
+
+---
+
+## 5. Costos estimados (a confirmar)
+
+Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes secundarias de noviembre de 2026.
+
+| Concepto | Costo mensual aproximado (USD) |
+|---|---|
+| WhatsApp: desde el 1/10/2026 se cobran las respuestas; 1.000 gratis por número y por mes, después ~0,03 c/u (AR) | 0 a 30 |
+| IA: Gemini Flash (o GPT-6 Luna, más barato) | 1 a 15 |
+| Búsqueda en Google (5.000 por mes gratis en Vertex) | 0 |
+| Alojamiento: VPS (o PC de la oficina = 0) | 0 a 7 |
+| Línea telefónica del bot | ~3 |
+| **Total** | **~10 (uso bajo), ~40 a 50 (uso medio), ~110 (uso alto)** |
+
+---
+
+## 6. Qué tengo que hacer (fuera del código y del `.env`)
+
+### Para probar (mañana)
+- [ ] Crear el `.env` y `data/autorizados.txt` (ver README, secciones 3 y 6).
+- [ ] Cortar el ngrok de n8n y apuntarlo al puerto 8000.
+- [ ] En Meta: Webhook → Editar → **Verificar y guardar** (misma URL, mismo verify token).
+- [ ] Probar en orden: eco → filtro → Gemini → "No encontrado".
+- [ ] Anotar resultados y errores (copiar las líneas `ERROR` / `WARNING` de la consola).
+- [ ] Al terminar, volver a apuntar ngrok al 5678 si sigo usando n8n.
+
+### En Google AI Studio
+- [ ] Crear la API key de Gemini (aistudio.google.com → Get API key).
+- [ ] Decidir si activar la facturación. **El nivel gratuito puede usar los datos** para mejorar los productos de Google; con datos de clientes conviene el nivel pago.
+- [ ] Revisar las condiciones de uso de "Grounding with Google Search" (piden mostrar las sugerencias de búsqueda donde la interfaz lo permita).
+
+### En Meta (para dejarlo funcionando de verdad)
+- [ ] Pedir a la consultora que la app y la cuenta de WhatsApp Business (WABA) estén en el **Business Manager de la empresa**, no en mi cuenta personal.
+- [ ] Conseguir una **línea nueva** (chip prepago o fijo) que no esté registrada en WhatsApp. Después de conectarla, esa línea no se puede usar en la app de WhatsApp.
+- [ ] Agregar el número en WhatsApp Manager, cargar el **nombre visible** (Meta lo aprueba) y verificar con el código.
+- [ ] **Verificar la empresa** en el Centro de seguridad (CUIT, constancia, dominio). Es gratis y puede tardar de días a semanas.
+- [ ] Cargar un **medio de pago** en WhatsApp Manager (sin él, Meta corta los envíos que se cobran).
+- [ ] Crear un **System User** con token permanente (permisos `whatsapp_business_messaging` y `whatsapp_business_management`).
+- [ ] Copiar el **App Secret** (Configuración de la app → Básica) y activar `VERIFICAR_FIRMA=true`.
+- [ ] Revisar la **tabla oficial de precios** de Meta para Argentina (mensajes de servicio desde el 1/10/2026).
+
+### Con la consultora (decisiones)
+- [ ] Aprobar el presupuesto mensual (sección 5).
+- [ ] Elegir el alojamiento: **PC de la oficina** (gratis, pero se cae si se apaga) o **VPS** (~5 a 7 USD por mes, recomendado).
+- [ ] Definir quién mantiene el bot (renovar claves, dar de alta y de baja usuarios): 1 o 2 horas por mes.
+- [ ] Confirmar la lista de las 9 personas autorizadas.
+- [ ] Revisar con ellos la skill de perfil de empresa: ¿faltan o sobran campos?
+
+### Para la defensa
+- [ ] Preparar la comparación n8n vs. código (punto de partida abajo).
+- [ ] Practicar la explicación del flujo: webhook → 200 → segundo plano → filtro → IA → envío.
+- [ ] Mostrar los tests en vivo (`pytest -v`) y los logs de una consulta real.
+
+| | n8n | Código propio |
+|---|---|---|
+| Cómo se arma | Nodos que se conectan arrastrando | Funciones en Python |
+| Pruebas automáticas | Difícil | 63 tests con pytest |
+| Control de versiones | Exportar un JSON | Git, con un commit por etapa |
+| Casos especiales (549/54, duplicados, firma) | Nodos de código sueltos | Módulos propios, cada uno con sus tests |
+| Cambiar de IA | Cambiar nodos | Cambiar `PROVEEDOR_IA` en el `.env` |
+| Velocidad para prototipar | Más rápido | Más lento al principio |
+| Dependencias | n8n corriendo (o su plan pago) | Solo Python o Docker |
+
+---
+
+## 7. Próximas etapas técnicas
+
+| Etapa | Contenido |
+|---|---|
+| 4 | Docker + docker-compose (para el VPS o la PC de la oficina) |
+| — | Unir las ramas a `main` después de probar |
+| Futuro | Lista de autorizados en Google Sheets |
+| Futuro | Proveedor GPT Luna (pasos en el README) |
+| Futuro | Memoria de conversación, comando `/nuevo` |
+| Futuro | Audios a texto, lectura de PDFs e imágenes, preguntas sobre documentos internos |
+| Futuro | Límite diario de consultas por persona y registro de uso |
