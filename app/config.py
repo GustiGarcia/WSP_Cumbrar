@@ -20,8 +20,11 @@ class Configuracion(BaseSettings):
     # Leemos el archivo .env. Los nombres no distinguen mayúsculas:
     # WHATSAPP_TOKEN en el .env se carga en el campo whatsapp_token.
     # extra="ignore": si el .env tiene variables que todavía no usamos, no falla.
+    # hide_input_in_errors=True: si hay un error, no muestra los valores del .env
+    # en la consola (así ningún token aparece en los logs).
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env", env_file_encoding="utf-8", extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # --- WhatsApp Cloud API (Meta) ---
