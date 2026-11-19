@@ -312,7 +312,7 @@ Formatos que se prueban, en orden (ejemplo de Mendoza, 261):
 | Sin 9 y con **15** después del código de área (formato local viejo) | `54261153469521` |
 
 **Caso real (19/11/2026):** con el número cargado en Meta como `+54 9 261 ...`, Meta rechazó "con 9" y "sin 9".
-Por eso se agregó el formato con 15 (a confirmar en la próxima prueba).
+Con el formato con 15 agregado, el envío funcionó (confirmado el mismo día).
 
 Qué hace el código (`app/telefonos.py` y `app/whatsapp_client.py`):
 
