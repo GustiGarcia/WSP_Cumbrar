@@ -86,8 +86,8 @@ def test_reintenta_sin_9_si_meta_devuelve_131030(monkeypatch):
     assert intentos == ["5491112345678", "541112345678"]
 
 
-def test_caso_real_mendoza_solo_acepta_el_formato_con_15(monkeypatch):
-    # Caso comprobado: número de Mendoza (261) que Meta solo aceptó como 54 261 15 ...
+def test_mendoza_si_meta_solo_acepta_el_formato_con_15(monkeypatch):
+    # Caso real: número de Mendoza (261) rechazado "con 9" y "sin 9"
     intentos = simular_meta(monkeypatch, acepta={"54261153469521"})
     assert enviar("5492613469521")
     assert intentos == ["5492613469521", "542613469521", "54261513469521", "54261153469521"]

@@ -19,8 +19,9 @@ ese registro puede estar en otro formato:
                       (formato local viejo: 0261 15 346-9521)
 
 Si no coincide, responde el error 131030 ("Recipient phone number not in
-allowed list"). Comprobado en la práctica: con un número de Mendoza (261)
-cargado en Meta como +54 9 261..., solo funcionó el formato con 15.
+allowed list"). En la práctica, con un número de Mendoza (261) cargado en
+Meta como +54 9 261..., Meta rechazó "con 9" y "sin 9"; el formato con 15
+es la causa conocida de este caso en Argentina.
 
 LA SOLUCIÓN
 -----------

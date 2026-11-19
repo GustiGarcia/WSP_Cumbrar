@@ -34,9 +34,9 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
 - Servidor levantado con ngrok apuntando al puerto 8000: **el webhook recibió el mensaje y el filtro de
   autorizados funcionó**.
 - **Problema:** Meta rechazó la respuesta con el error 131030 tanto "con 9" (`549 261...`) como "sin 9" (`54 261...`).
-- **Causa:** para Argentina, la lista de destinatarios del número de prueba acepta el formato local viejo
-  `54 + código de área + 15 + número` (`54 261 15 346-9521`).
-- **Solución:** se agregó la variante con 15 (probando códigos de área de 2, 3 y 4 dígitos) y el bot recuerda
+- **Causa probable:** para Argentina, la lista de destinatarios del número de prueba suele aceptar el formato
+  local viejo `54 + código de área + 15 + número` (`54 261 15 ...`). **A confirmar con la próxima prueba.**
+- **Cambio:** se agregó la variante con 15 (probando códigos de área de 2, 3 y 4 dígitos) y el bot recuerda
   qué formato funcionó para cada número. 68 tests.
 - Además, los errores de configuración ya no muestran valores del `.env` (para no exponer el token en la consola).
 
