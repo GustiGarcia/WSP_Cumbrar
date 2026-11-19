@@ -89,7 +89,7 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         else:
             respuesta = generar_respuesta_eco(mensaje.texto)
 
-        # 3) Enviarla
-        await enviar_texto(config, mensaje.numero, respuesta)
+        # 3) Enviarla (en el formato del número escrito en la lista, si hay uno)
+        await enviar_texto(config, mensaje.numero, respuesta, filtro.formato_envio(mensaje.numero))
     except Exception:
         log.exception("Error inesperado procesando el mensaje %s", mensaje.id)

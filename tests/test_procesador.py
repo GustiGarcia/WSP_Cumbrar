@@ -17,7 +17,7 @@ def enviados(monkeypatch):
     """Reemplaza enviar_texto y devuelve la lista de (número, texto) "enviados"."""
     lista = []
 
-    async def enviar_falso(config, numero, texto):
+    async def enviar_falso(config, numero, texto, formato_preferido=None):
         lista.append((numero, texto))
         return True
 

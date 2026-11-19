@@ -1,5 +1,5 @@
 """Tests del manejo de números de Argentina (549 / 54 / 15)."""
-from app.telefonos import normalizar, solo_digitos, variantes_para_envio
+from app.telefonos import normalizar, quitar_15, solo_digitos, variantes_para_envio
 
 
 def test_solo_digitos():
@@ -54,3 +54,19 @@ def test_codigo_de_area_del_interior():
     # Córdoba (351): 54 9 351 123-4567
     assert normalizar("543511234567") == "5493511234567"
     assert variantes_para_envio("5493511234567")[:2] == ["5493511234567", "543511234567"]
+
+
+def test_quitar_15_segun_el_largo_del_codigo_de_area():
+    assert quitar_15("54111523456789") == "1123456789"    # CABA (11)
+    assert quitar_15("54261153469521") == "2613469521"    # Mendoza (261)
+    assert quitar_15("54295415123456") == "2954123456"    # Santa Rosa (2954)
+
+
+def test_quitar_15_no_toca_otros_formatos():
+    assert quitar_15("5492613469521") is None
+    assert quitar_15("542613469521") is None
+    assert quitar_15("34600111222") is None
+
+
+def test_normalizar_con_15_da_lo_mismo_que_con_9():
+    assert normalizar("+54 261 15 346-9521") == normalizar("+54 9 261 346-9521") == "5492613469521"

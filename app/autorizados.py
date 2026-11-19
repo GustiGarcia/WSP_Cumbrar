@@ -23,7 +23,7 @@ import logging
 import os
 from typing import Protocol
 
-from app.telefonos import normalizar
+from app.telefonos import normalizar, solo_digitos
 
 log = logging.getLogger(__name__)
 
@@ -31,29 +31,34 @@ log = logging.getLogger(__name__)
 class FuenteAutorizados(Protocol):
     """Cualquier fuente de números autorizados tiene que tener este método."""
 
-    def obtener_numeros(self) -> set[str]:
-        """Devuelve el conjunto de números autorizados, ya normalizados."""
+    def obtener_numeros(self) -> dict[str, str]:
+        """
+        Devuelve los números autorizados como diccionario:
+            número normalizado  ->  número tal como está escrito (solo dígitos)
+        El normalizado sirve para comparar; el escrito, para enviar en el
+        formato que acepta Meta (ver formato_envio).
+        """
         ...
 
 
-def leer_lineas(lineas: list[str]) -> set[str]:
+def leer_lineas(lineas: list[str]) -> dict[str, str]:
     """
-    Convierte las líneas de la lista en números normalizados.
+    Convierte las líneas de la lista en {normalizado: como_está_escrito}.
 
     Formato aceptado (una persona por línea):
         # comentario
         +54 9 11 1234-5678   # Ana - Administración
-        541187654321
+        54 261 15 346-9521   # Gus (escrito como lo acepta Meta)
     Se ignoran las líneas vacías y lo que esté después de '#'.
     """
-    numeros = set()
+    numeros = {}
     for linea in lineas:
         contenido = linea.split("#", 1)[0].strip()
         if not contenido:
             continue
         numero = normalizar(contenido)
         if numero:
-            numeros.add(numero)
+            numeros[numero] = solo_digitos(contenido)
         else:
             log.warning("Línea de autorizados sin número válido: %r", linea.strip())
     return numeros
@@ -69,16 +74,16 @@ class FuenteArchivo:
 
     def __init__(self, ruta: str):
         self.ruta = ruta
-        self._numeros: set[str] = set()
+        self._numeros: dict[str, str] = {}
         self._fecha_leida: float | None = None
 
-    def obtener_numeros(self) -> set[str]:
+    def obtener_numeros(self) -> dict[str, str]:
         try:
             fecha_modificacion = os.path.getmtime(self.ruta)
         except OSError:
             # Sin archivo, nadie está autorizado (es más seguro fallar "cerrado").
             log.error("No se encontró el archivo de autorizados: %s", self.ruta)
-            self._numeros, self._fecha_leida = set(), None
+            self._numeros, self._fecha_leida = {}, None
             return self._numeros
 
         if fecha_modificacion != self._fecha_leida:
@@ -98,3 +103,15 @@ class FiltroAutorizados:
 
     def esta_autorizado(self, numero: str) -> bool:
         return normalizar(numero) in self.fuente.obtener_numeros()
+
+    def formato_envio(self, numero: str) -> str | None:
+        """
+        Si en la lista el número está escrito en un formato distinto del
+        normalizado (por ejemplo "54 261 15 346-9521"), devuelve ese formato
+        para enviar directo así, sin probar variantes. Si no, None.
+        """
+        normalizado = normalizar(numero)
+        escrito = self.fuente.obtener_numeros().get(normalizado)
+        if escrito and escrito != normalizado:
+            return escrito
+        return None

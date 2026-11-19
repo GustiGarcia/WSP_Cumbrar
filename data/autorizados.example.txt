@@ -2,9 +2,18 @@
 # Copiar este archivo como data/autorizados.txt y cargar los números reales.
 # (autorizados.txt NO se sube a git: son datos personales)
 #
-# - Un número por línea, con código de país.
-# - Da igual si se escribe con o sin 9, con +, espacios o guiones.
+# - Un número por línea, con código de país (+54).
 # - Lo que va después de # es un comentario (sirve para poner el nombre).
 # - Los cambios se toman solos, sin reiniciar el servidor.
+#
+# FORMATO RECOMENDADO para Argentina: el que acepta Meta para ENVIAR
+#     +54  +  código de área sin 0  +  15  +  número
+#
+#     Mendoza:  +54 261 15 346-9521
+#     CABA:     +54 11 15 2345-6789
+#
+# Así el bot responde al primer intento. También se aceptan
+# "+54 9 261 346-9521" o "+54 261 346-9521": la persona queda autorizada
+# igual, pero el bot prueba formatos hasta dar con el que acepta Meta.
 
-+54 9 11 0000-0000   # Nombre Apellido - Área
++54 261 15 000-0000   # Nombre Apellido - Área

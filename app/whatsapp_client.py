@@ -105,10 +105,15 @@ async def _enviar_parte(
     return None
 
 
-async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
+async def enviar_texto(
+    config: Configuracion, numero: str, texto: str, formato_preferido: str | None = None
+) -> bool:
     """
     Envía un texto (dividido en varios mensajes si es muy largo).
     Devuelve True si Meta aceptó todas las partes.
+
+    formato_preferido: cómo está escrito el número en la lista de autorizados
+    (por ejemplo 54261153469521). Si viene, se prueba primero.
 
     Si Meta responde 131030 (número no permitido), reintenta con las otras
     variantes del número argentino (con o sin 9, con 15). Ver app/telefonos.py.
@@ -121,8 +126,8 @@ async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
     cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
 
     variantes = variantes_para_envio(numero)
-    # Si ya sabemos qué formato acepta Meta para este número, lo probamos primero.
-    conocido = formatos_que_funcionaron.get(numero)
+    # Primero el formato que ya funcionó; si no hay, el escrito en la lista de autorizados.
+    conocido = formatos_que_funcionaron.get(numero) or formato_preferido
     if conocido:
         variantes = [conocido] + [v for v in variantes if v != conocido]
 

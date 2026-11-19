@@ -110,6 +110,12 @@ def test_texto_largo_usa_el_formato_que_funciono_en_todas_las_partes(monkeypatch
     assert intentos == ["5491112345678", "541112345678", "541112345678"]
 
 
+def test_formato_preferido_de_la_lista_sale_al_primer_intento(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta={"54261153469521"})
+    assert asyncio.run(wc.enviar_texto(config(), "5492613469521", "hola", "54261153469521"))
+    assert intentos == ["54261153469521"]
+
+
 def test_si_ningun_formato_sirve_devuelve_false(monkeypatch):
     intentos = simular_meta(monkeypatch, acepta=set())
     assert enviar("5492613469521") is False

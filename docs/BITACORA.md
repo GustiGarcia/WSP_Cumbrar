@@ -65,6 +65,13 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
 - **Pendiente:** revisar la cuota en https://ai.dev/rate-limit y decidir si se activa la facturación
   para tener fuentes reales.
 
+### 19/11/2026: Formato del número en la lista de autorizados
+
+- Después de cada reinicio, el primer mensaje volvía a probar formatos (la memoria de "qué formato
+  funcionó" se pierde).
+- **Cambio:** la lista de autorizados acepta el formato que acepta Meta (`+54 261 15 346-9521`) y el bot
+  envía primero en ese formato. Se cargó así el número de prueba. 82 tests.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

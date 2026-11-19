@@ -116,13 +116,17 @@ Completar:
 copy data\autorizados.example.txt data\autorizados.txt
 ```
 
-Cargar un número por línea, con código de país. Da igual si se escribe con o sin 9, con `+`, espacios o guiones;
-lo que va después de `#` es un comentario:
+Cargar un número por línea, con código de país; lo que va después de `#` es un comentario.
+**Formato recomendado para Argentina:** el que acepta Meta para enviar, `+54 + área sin 0 + 15 + número`:
 
 ```
-+54 9 11 1234-5678   # Ana - Administración
-543511234567         # Beto - Córdoba
++54 261 15 346-9521   # Gus - Mendoza
++54 11 15 2345-6789   # Ana - CABA
 ```
+
+Escrito así, el bot responde **al primer intento**. También se aceptan `+54 9 261 346-9521` o
+`+54 261 346-9521` (con `+`, espacios o guiones): la persona queda autorizada igual, pero el bot prueba
+formatos hasta dar con el que acepta Meta (ver sección 8).
 
 - Los cambios se toman **sin reiniciar** el servidor (se relee el archivo cuando cambia su fecha de modificación).
 - Si el archivo no existe, **nadie** está autorizado (falla "cerrado", que es lo seguro).
@@ -331,8 +335,11 @@ Qué hace el código (`app/telefonos.py` y `app/whatsapp_client.py`):
 1. **Para enviar:** prueba primero el número tal como vino; si Meta responde 131030, reintenta con las otras
    variantes. Como el código de área puede tener 2, 3 o 4 dígitos (11, 261, 2954), el 15 se prueba en las tres
    posiciones. El formato que funcionó **se recuerda**, así los próximos mensajes salen al primer intento.
-2. **Para comparar** (lista de autorizados): convierte todo a una forma única **con 9**, así
-   `541112345678` y `5491112345678` cuentan como el mismo número.
+2. **Para comparar** (lista de autorizados): convierte todo a una forma única **con 9 y sin 15**, así
+   `5492613469521`, `542613469521` y `54261153469521` cuentan como el mismo número.
+3. **Formato preferido:** si en `autorizados.txt` el número está escrito distinto de como llega
+   (por ejemplo `+54 261 15 346-9521`), el bot envía **primero en ese formato**. Así no hay reintentos,
+   ni siquiera después de reiniciar el servidor.
 
 Si ninguna variante funciona, revisá cómo está cargado el número en la lista de destinatarios del panel de Meta.
 Con un número propio en producción (no el de prueba) no hay lista de destinatarios, y normalmente el primer

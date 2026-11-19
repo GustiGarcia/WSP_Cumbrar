@@ -62,18 +62,45 @@ def es_argentino_con_9(numero: str) -> bool:
     return numero.startswith(PREFIJO_AR_CELULAR) and len(numero) == LARGO_AR_CON_9
 
 
+LARGOS_CODIGO_AREA = (2, 3, 4)  # 11 (CABA) / 261 (Mendoza) / 2954 (Santa Rosa)
+LARGO_AR_CON_15 = 14            # 54 + área + 15 + número  (12 dígitos + el 15)
+
+
+def quitar_15(numero: str) -> str | None:
+    """
+    Si el número está en formato "54 + área + 15 + número", devuelve los 10
+    dígitos nacionales sin el 15. Si no, devuelve None.
+
+    '54261153469521' -> '2613469521'   (54 261 15 346-9521)
+    '54111523456789' -> '1123456789'   (54 11 15 2345-6789)
+
+    Se busca el "15" justo después de un código de área de 2, 3 o 4 dígitos.
+    """
+    if not (numero.startswith(PREFIJO_AR) and not numero.startswith(PREFIJO_AR_CELULAR)
+            and len(numero) == LARGO_AR_CON_15):
+        return None
+    con_15 = numero[len(PREFIJO_AR):]
+    for largo in LARGOS_CODIGO_AREA:
+        if con_15[largo:largo + 2] == "15":
+            return con_15[:largo] + con_15[largo + 2:]
+    return None
+
+
 def normalizar(numero: str) -> str:
     """
     Devuelve la forma única de un número, para poder compararlo.
-    Argentina: siempre CON 9. Otros países: solo los dígitos.
+    Argentina: siempre CON 9 y sin 15. Otros países: solo los dígitos.
+
+    '+54 9 261 346-9521', '54 261 346-9521' y '54 261 15 346-9521'
+    dan todos '5492613469521'.
     """
     n = solo_digitos(numero)
     if es_argentino_sin_9(n):
         return PREFIJO_AR_CELULAR + n[len(PREFIJO_AR):]
+    nacional = quitar_15(n)
+    if nacional:
+        return PREFIJO_AR_CELULAR + nacional
     return n
-
-
-LARGOS_CODIGO_AREA = (2, 3, 4)  # 11 (CABA) / 261 (Mendoza) / 2954 (Santa Rosa)
 
 
 def variantes_con_15(nacional: str) -> list[str]:

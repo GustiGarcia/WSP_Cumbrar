@@ -23,7 +23,7 @@ class FuenteFija:
     """Fuente en memoria: muestra que el filtro funciona con cualquier fuente."""
 
     def __init__(self, numeros):
-        self.numeros = set(numeros)
+        self.numeros = {n: n for n in numeros}
 
     def obtener_numeros(self):
         return self.numeros
@@ -33,7 +33,9 @@ class FuenteFija:
 
 def test_leer_lineas_ignora_comentarios_y_vacias_y_normaliza():
     numeros = leer_lineas(CONTENIDO.splitlines())
-    assert numeros == {"5491112345678", "5493511234567", "34600111222"}
+    assert set(numeros) == {"5491112345678", "5493511234567", "34600111222"}
+    # también guarda cómo estaba escrito cada número (solo dígitos)
+    assert numeros["5493511234567"] == "543511234567"
 
 
 # ---------- Filtro ----------
@@ -89,3 +91,26 @@ def test_el_filtro_funciona_con_cualquier_fuente():
     filtro = FiltroAutorizados(FuenteFija({"5491112345678"}))
     assert filtro.esta_autorizado("+54 11 1234-5678")
     assert not filtro.esta_autorizado("5491100000000")
+
+
+# ---------- Formato con 15 (el que acepta Meta) ----------
+
+def test_numero_escrito_con_15_queda_autorizado(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path, "+54 261 15 346-9521  # Gus\n"))))
+    # Meta manda el número con 9 y sin 15
+    assert filtro.esta_autorizado("5492613469521")
+
+
+def test_formato_envio_es_el_escrito_en_la_lista(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path, "+54 261 15 346-9521\n"))))
+    assert filtro.formato_envio("5492613469521") == "54261153469521"
+
+
+def test_formato_envio_none_si_esta_escrito_como_llega_de_meta(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path, "+54 9 261 346-9521\n"))))
+    assert filtro.formato_envio("5492613469521") is None
+
+
+def test_formato_envio_none_si_no_esta_autorizado(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path, "+54 261 15 346-9521\n"))))
+    assert filtro.formato_envio("5491199999999") is None
