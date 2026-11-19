@@ -138,6 +138,8 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
 
 ## 6. Qué tengo que hacer (fuera del código y del `.env`)
 
+> Las opciones, beneficios y costos de cada decisión están en [DECISIONES.md](DECISIONES.md).
+
 ### Para probar (mañana)
 - [ ] Crear el `.env` y `data/autorizados.txt` (ver README, secciones 3 y 6).
 - [ ] Cortar el ngrok de n8n y apuntarlo al puerto 8000.

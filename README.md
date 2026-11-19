@@ -13,6 +13,7 @@ Es la versión "con código propio" del prototipo hecho en n8n.
 | 4 | Docker + docker-compose (con túnel ngrok opcional) | ✅ |
 
 Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
+Decisiones pendientes (IA, número, pagos, alojamiento) con opciones y costos: [docs/DECISIONES.md](docs/DECISIONES.md).
 
 ---
 
