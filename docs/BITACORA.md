@@ -89,6 +89,21 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 3. Sumar una API de búsqueda aparte con plan gratis y pasarle los resultados a Gemini como contexto
    (fuentes reales sin pagar Gemini; requiere programarlo).
 
+### 19/11/2026: Primer mensaje con el número real
+
+- Se compró un chip y se registró en Meta: **+54 9 261 389-2309**, nombre visible **"DuE Consultora"**,
+  estado CONNECTED en la Cloud API. Método de pago cargado (tarjeta prepaga).
+- **La cuenta de WhatsApp no estaba suscripta a la app** (`subscribed_apps` vacío), por lo que no llegaban los
+  mensajes entrantes. Se suscribió con `POST /{waba_id}/subscribed_apps`.
+- Se cambió `WHATSAPP_PHONE_NUMBER_ID` y la lista de autorizados volvió al formato con 9
+  (`+54 9 261 ...`): con un número real no hay lista de destinatarios y se envía al primer intento.
+- **Verificado con WhatsApp real:** el mensaje llegó al bot, Gemini respondió y se envió a `5492613469521`
+  **sin reintentos de formato**.
+- **Problema abierto:** "Generar token" (permanente) exige verificar el correo del portfolio. Hasta
+  resolverlo se usa el token temporal, que vence a las **21:00 del 19/11**.
+- **Pendiente:** el número quedó dentro de una cuenta de WhatsApp de otro negocio (el local del
+  desarrollador), con su tarjeta. Hay que migrarlo a una cuenta de la consultora antes de entregarlo.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---
