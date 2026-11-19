@@ -72,6 +72,23 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
 - **Cambio:** la lista de autorizados acepta el formato que acepta Meta (`+54 261 15 346-9521`) y el bot
   envía primero en ese formato. Se cargó así el número de prueba. 82 tests.
 
+### 19/11/2026: Cuotas de Gemini en el plan gratuito (causa del 429)
+
+Revisado en https://ai.dev/rate-limit con la key de prueba:
+
+| Modelo | Consultas por día (gratis) | Búsqueda en Google (gratis) |
+|---|---|---|
+| Gemini 3.x (3.1/3.5 Flash Lite) | 500 | **0**: "Gemini 3 and newer" tiene límite 0/0 |
+| Gemini 3.6 / 3.8 Flash | 20 | **0** |
+| Gemini 2.5 Flash / Flash Lite | 20 | 1.500, pero dan **404**: "no longer available to new users" |
+
+**Conclusión:** con el plan gratuito y una cuenta nueva **no hay forma de tener búsqueda en Google**
+(fuentes reales). Opciones:
+1. **Activar la facturación** en Google AI Studio (decisión de la consultora): habilita la búsqueda en Gemini 3.
+2. Seguir con `gemini-3.5-flash-lite` y `IA_BUSQUEDA_WEB=false`: responde, pero marcado como *sin verificar*.
+3. Sumar una API de búsqueda aparte con plan gratis y pasarle los resultados a Gemini como contexto
+   (fuentes reales sin pagar Gemini; requiere programarlo).
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---
