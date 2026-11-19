@@ -15,6 +15,7 @@ Cada sección tiene las opciones, sus beneficios y desventajas, el costo aproxim
 | 2 | Número de WhatsApp | Línea nueva (chip) solo para el bot | Lo que cueste el chip y mantener la línea |
 | 3 | Pago a Meta (WhatsApp) | Tarjeta de crédito de la consultora cargada | 0 USD hasta 1.000 respuestas por mes |
 | 4 | Alojamiento | VPS (o PC de la oficina con Cloudflare Tunnel si no quieren pagar) | 0 a 7 USD por mes |
+| 5 | Próximas funciones (reuniones, calendario, carpetas) | Empezar por memoria + resumen de audios | Igual que hoy; más uso de IA |
 
 ---
 
@@ -150,7 +151,55 @@ Confirmar la tarifa de Argentina en la tabla oficial de Meta.
 
 ---
 
-## 5. Costo total estimado por mes
+## 5. Próximas funciones: el bot como "agente con herramientas"
+
+**Idea:** sumar funciones como resumir reuniones, crear eventos en el calendario o consultar carpetas
+compartidas. **No depende de elegir Gemini o Luna**: los dos tienen *function calling*.
+
+**Cómo funciona:**
+1. En nuestro código se definen **herramientas**, por ejemplo `crear_evento(titulo, fecha, hora)` o `buscar_archivo(nombre)`.
+2. La IA entiende el pedido ("agendame reunión con Acomat el jueves a las 10") y responde **qué herramienta usar y con qué datos**.
+3. **Nuestro código la ejecuta** con la API de Google, usando las credenciales de la consultora, y la IA arma la respuesta.
+
+La *API* de Gemini **no** tiene acceso a Gmail ni a Calendar (eso es solo la *app* de Gemini): con cualquier
+proveedor, la conexión la programamos nosotros. Las herramientas se escriben una vez y sirven para los dos.
+
+### Funciones posibles
+
+| Función | Cómo | Dificultad |
+|---|---|---|
+| Perfil de empresa | Ya está hecha; falta la búsqueda web (saldo de la IA) | — |
+| **Resumen de reunión** | Texto, **audio de WhatsApp** o transcripción de Meet. Gemini entiende audio directamente; OpenAI transcribe primero | Media |
+| **Eventos en el calendario** | API de Google Calendar, con un **calendario compartido de la consultora** y una cuenta de servicio del bot (el calendario personal de cada uno es posible pero más complejo) | Media |
+| **Consultar carpetas compartidas** | API de Google Drive: buscar, leer y resumir. **Solo lectura** | Media |
+| Consultar una base de datos | Consultas acotadas de solo lectura (nunca SQL libre) | Media |
+| Autorizados en Google Sheets | Ya está preparado en el diseño | Baja |
+| Dólar, feriados, vencimientos, carga de horas | Más herramientas del mismo tipo | Baja a media |
+
+### Lo que hay que resolver
+
+1. **Memoria de conversación:** hoy cada mensaje se responde por separado; para "¿confirmo?" → "sí" hace falta recordar los últimos mensajes.
+2. **Confirmar antes de actuar:** crear, modificar o borrar pide un "¿Confirmo?". Leer y resumir, no.
+3. **Permisos mínimos:** el bot ve solo el calendario y las carpetas compartidas con su cuenta de servicio, y solo puede leer (salvo crear eventos).
+4. **Privacidad:** los documentos de clientes pasan por la IA. Con las APIs pagas no se entrena con esos datos por defecto, pero la consultora tiene que aprobarlo.
+5. **Regla de las 24 h de WhatsApp:** responder es libre. Escribir primero (por ejemplo un recordatorio) después de 24 h sin mensajes de esa persona requiere **plantillas aprobadas por Meta**, que se cobran.
+
+### Plan por etapas
+
+| Etapa | Qué | Por qué en ese orden |
+|---|---|---|
+| 5 | Memoria de conversación + sistema de herramientas | Base de todo lo demás |
+| 6 | Audios de WhatsApp → transcripción y resumen de reunión | Muy útil y no necesita permisos de Google |
+| 7 | Google Calendar: consultar y crear eventos con confirmación | Necesita la cuenta de servicio y el calendario compartido |
+| 8 | Google Drive: buscar y resumir documentos (solo lectura) | Igual que el calendario |
+| 9 | Autorizados en Sheets, base de datos y pedidos de la consultora | Mejoras |
+
+**A decidir con la consultora:** qué funciones priorizar, qué calendario y qué carpetas compartir con el bot,
+y si aprueban que los documentos pasen por la IA.
+
+---
+
+## 6. Costo total estimado por mes
 
 | Escenario | IA | WhatsApp | Hosting | Línea | **Total** |
 |---|---|---|---|---|---|
