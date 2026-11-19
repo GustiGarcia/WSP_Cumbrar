@@ -8,7 +8,7 @@ import pytest
 
 import app.procesador as procesador
 from app.config import Configuracion
-from app.ia.base import Fuente, RespuestaIA
+from app.ia.base import ErrorCuotaIA, Fuente, RespuestaIA
 from app.meta_parser import MensajeEntrante
 
 
@@ -105,3 +105,17 @@ def test_no_autorizado_no_gasta_ia(config_ia, enviados, monkeypatch):
 
     assert falso.recibido is None
     assert enviados == []
+
+
+def test_cuota_agotada_avisa_al_usuario_con_un_mensaje_claro(config_ia, enviados, monkeypatch):
+    class ProveedorSinCuota:
+        nombre = "falso"
+
+        async def responder(self, pregunta, instrucciones):
+            raise ErrorCuotaIA("429")
+
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorSinCuota())
+
+    asyncio.run(procesador.procesar_mensaje(mensaje("5491112345678"), config_ia))
+
+    assert enviados == [("5491112345678", procesador.MENSAJE_CUOTA_IA)]

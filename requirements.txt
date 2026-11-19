@@ -9,4 +9,5 @@ httpx>=0.27
 # Lectura del .env
 pydantic-settings>=2.4
 # IA: SDK oficial de Gemini (Google AI Studio)
-google-genai>=1.0
+# Versión fijada: la 3.x usa la API v1, que no acepta nombres "...-latest".
+google-genai>=2.33,<3

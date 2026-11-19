@@ -10,6 +10,23 @@ from typing import Protocol
 
 MAXIMO_FUENTES = 5  # cuántos links se muestran al final del mensaje
 
+# Se agrega a la skill cuando la IA responde SIN búsqueda web, para que no
+# invente fuentes: sin búsqueda, el modelo solo tiene lo que "recuerda".
+AVISO_SIN_BUSQUEDA = """
+
+## IMPORTANTE para esta consulta
+En esta consulta NO tenés acceso a búsqueda web.
+- No cites sitios ni fuentes: en lugar de "(Fuente: ...)" escribí "(sin verificar)".
+- Si no estás seguro de un dato, escribí "No encontrado".
+"""
+
+# Se agrega al final del mensaje cuando la respuesta no se verificó en la web.
+NOTA_SIN_VERIFICAR = "⚠️ _Respuesta sin búsqueda web: los datos no están verificados._"
+
+
+class ErrorCuotaIA(Exception):
+    """El proveedor de IA rechazó la consulta por cuota agotada (error 429)."""
+
 
 @dataclass
 class Fuente:
@@ -23,6 +40,7 @@ class RespuestaIA:
     fuentes: list[Fuente] = field(default_factory=list)
     tokens_entrada: int = 0  # para llevar control del costo
     tokens_salida: int = 0
+    busco_en_web: bool = True  # False = respondió de memoria (datos sin verificar)
 
 
 class ProveedorIA(Protocol):
@@ -50,12 +68,18 @@ def markdown_a_whatsapp(texto: str) -> str:
 
 
 def formatear_para_whatsapp(respuesta: RespuestaIA) -> str:
-    """Arma el texto final: la respuesta y, si hay, la lista de fuentes web."""
-    texto = markdown_a_whatsapp(respuesta.texto)
-    if not respuesta.fuentes:
-        return texto
+    """
+    Arma el texto final: la respuesta y, según el caso,
+    la lista de fuentes web o el aviso de que no se verificó en la web.
+    """
+    lineas = [markdown_a_whatsapp(respuesta.texto)]
 
-    lineas = [texto, "", "*Fuentes web consultadas:*"]
-    for numero, fuente in enumerate(respuesta.fuentes[:MAXIMO_FUENTES], start=1):
-        lineas.append(f"[{numero}] {fuente.titulo}: {fuente.url}")
+    if respuesta.fuentes:
+        lineas += ["", "*Fuentes web consultadas:*"]
+        for numero, fuente in enumerate(respuesta.fuentes[:MAXIMO_FUENTES], start=1):
+            lineas.append(f"[{numero}] {fuente.titulo}: {fuente.url}")
+
+    if not respuesta.busco_en_web:
+        lineas += ["", NOTA_SIN_VERIFICAR]
+
     return "\n".join(lineas)

@@ -106,7 +106,7 @@ Completar:
 | `ARCHIVO_AUTORIZADOS` | Ruta de la lista de números (por defecto `data/autorizados.txt`) |
 | `MODO_RESPUESTA` | `eco` para probar la conexión; `ia` para responder con Gemini |
 | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com) → Get API key |
-| `GEMINI_MODELO` | `gemini-flash-latest` (el Flash más nuevo) o un modelo fijo de la lista de AI Studio |
+| `GEMINI_MODELO` | Un nombre concreto, por ejemplo `gemini-3.5-flash` o `gemini-3.5-flash-lite` (los alias `...-latest` fallan con la API v1) |
 | `IA_BUSQUEDA_WEB` | `true` para que Gemini busque en Google y devuelva fuentes reales |
 | `ARCHIVO_SKILL` | Instrucciones de la IA (por defecto `skills/perfil_empresa.md`) |
 
@@ -242,6 +242,13 @@ Se puede ajustar sin saber programar.
 Con `IA_BUSQUEDA_WEB=true`, Gemini usa la herramienta **Google Search** antes de responder ("grounding").
 La API devuelve qué páginas consultó y el bot las agrega al final del mensaje. Sin búsqueda, el modelo
 respondería de memoria y podría inventar fuentes.
+
+**Si no hay búsqueda** (`IA_BUSQUEDA_WEB=false`, o se agotó la cuota de búsqueda y Google devuelve el error
+**429 RESOURCE_EXHAUSTED**), el bot vuelve a preguntar sin búsqueda, le indica al modelo que no cite fuentes
+(escribe "sin verificar") y agrega al final del mensaje: *"Respuesta sin búsqueda web: los datos no están
+verificados"*. Si tampoco hay cuota para eso, el usuario recibe "Se agotó por ahora la cuota de consultas a la IA".
+El consumo y los límites se ven en https://ai.dev/rate-limit; para más cuota hay que activar la facturación
+en Google AI Studio.
 
 > Los links que devuelve Google son redirecciones (`vertexaisearch.cloud.google.com/...`): funcionan, pero son largos.
 > Revisá también las condiciones de uso de Grounding with Google Search (piden mostrar las sugerencias de búsqueda

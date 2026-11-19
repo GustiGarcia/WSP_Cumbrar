@@ -9,7 +9,12 @@ from types import SimpleNamespace as Obj
 import pytest
 
 from app.config import Configuracion
-from app.ia.base import Fuente, RespuestaIA, formatear_para_whatsapp, markdown_a_whatsapp
+from google.genai import errors
+
+from app.ia.base import (
+    AVISO_SIN_BUSQUEDA, NOTA_SIN_VERIFICAR, ErrorCuotaIA, Fuente, RespuestaIA,
+    formatear_para_whatsapp, markdown_a_whatsapp,
+)
 from app.ia.fabrica import crear_proveedor
 from app.ia.gemini import ProveedorGemini, extraer_fuentes
 
@@ -126,3 +131,67 @@ def test_fabrica_con_proveedor_desconocido_da_error_claro():
 def test_modo_ia_sin_clave_de_gemini_falla_al_cargar():
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         config(gemini_api_key="")
+
+
+# ---------- Respuesta sin búsqueda web y cuota agotada (error 429) ----------
+
+def error_429():
+    return errors.ClientError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}})
+
+
+def proveedor_con_resultados(resultados, pedidos):
+    """Cada llamada devuelve el siguiente resultado; si es una excepción, la lanza."""
+    proveedor = ProveedorGemini(api_key="clave-falsa", modelo="modelo-x")
+    pendientes = list(resultados)
+
+    async def generate_content_falso(model, contents, config):
+        pedidos.append(config)
+        resultado = pendientes.pop(0)
+        if isinstance(resultado, Exception):
+            raise resultado
+        return resultado
+
+    proveedor._cliente = Obj(aio=Obj(models=Obj(generate_content=generate_content_falso)))
+    return proveedor
+
+
+def test_formato_sin_busqueda_agrega_el_aviso_de_sin_verificar():
+    texto = formatear_para_whatsapp(RespuestaIA(texto="Dato (sin verificar)", busco_en_web=False))
+    assert texto.endswith(NOTA_SIN_VERIFICAR)
+
+
+def test_sin_busqueda_configurada_se_avisa_al_modelo_y_al_usuario():
+    pedidos = []
+    proveedor = proveedor_con_resultados([respuesta_gemini("Perfil")], pedidos)
+    proveedor.busqueda_web = False
+
+    r = asyncio.run(proveedor.responder("perfil", "skill"))
+
+    assert r.busco_en_web is False
+    assert AVISO_SIN_BUSQUEDA in pedidos[0].system_instruction
+
+
+def test_si_se_agota_la_cuota_de_busqueda_responde_sin_busqueda():
+    pedidos = []
+    proveedor = proveedor_con_resultados([error_429(), respuesta_gemini("Perfil")], pedidos)
+
+    r = asyncio.run(proveedor.responder("perfil", "skill"))
+
+    assert r.texto == "Perfil"
+    assert r.busco_en_web is False
+    assert pedidos[0].tools is not None          # 1er intento: con búsqueda
+    assert pedidos[1].tools is None              # 2do intento: sin búsqueda
+    assert AVISO_SIN_BUSQUEDA in pedidos[1].system_instruction
+
+
+def test_si_tambien_falla_sin_busqueda_avisa_cuota_agotada():
+    proveedor = proveedor_con_resultados([error_429(), error_429()], [])
+    with pytest.raises(ErrorCuotaIA):
+        asyncio.run(proveedor.responder("perfil", "skill"))
+
+
+def test_otros_errores_no_se_disfrazan_de_cuota():
+    error_400 = errors.ClientError(400, {"error": {"code": 400, "message": "bad", "status": "INVALID_ARGUMENT"}})
+    proveedor = proveedor_con_resultados([error_400], [])
+    with pytest.raises(errors.ClientError):
+        asyncio.run(proveedor.responder("perfil", "skill"))

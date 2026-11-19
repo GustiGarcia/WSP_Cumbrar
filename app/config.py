@@ -50,7 +50,7 @@ class Configuracion(BaseSettings):
 
     # --- Gemini (Google AI Studio) ---
     gemini_api_key: str = ""
-    gemini_modelo: str = "gemini-flash-latest"
+    gemini_modelo: str = "gemini-3.5-flash"
 
     # --- Varios ---
     log_level: str = "INFO"

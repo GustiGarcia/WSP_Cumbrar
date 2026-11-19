@@ -53,6 +53,18 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
 - **No verificado:** el perfil `tunel` (necesita el authtoken de ngrok) ni un mensaje real pasando por Docker.
 - **Pendiente de probar:** el filtro con WhatsApp real y las respuestas con Gemini.
 
+### 19/11/2026: Gemini en Docker y cuota de búsqueda
+
+- El bot en Docker respondió con Gemini (`gemini-3.5-flash-lite`). Se cambió el modelo por defecto a un
+  nombre concreto y se fijó `google-genai<3`, porque los alias `...-latest` fallan con la API v1.
+- **Problema:** con la búsqueda web desactivada, las respuestas salían sin fuentes reales (`fuentes=0`).
+  Al activarla, Google devolvió **429 RESOURCE_EXHAUSTED**: la key no tiene cuota para la búsqueda.
+- **Cambio:** si la búsqueda falla por cuota, el bot responde sin búsqueda, le pide al modelo que no
+  invente fuentes y marca la respuesta como *sin verificar*. Si no hay cuota en absoluto, avisa con un
+  mensaje claro. 74 tests.
+- **Pendiente:** revisar la cuota en https://ai.dev/rate-limit y decidir si se activa la facturación
+  para tener fuentes reales.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

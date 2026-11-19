@@ -5,15 +5,21 @@ Usa el SDK oficial "google-genai". Si está activada la búsqueda web
 (IA_BUSQUEDA_WEB=true), Gemini busca en Google antes de responder
 ("grounding") y nos devuelve qué páginas usó: esas son las fuentes REALES
 que mostramos al final del mensaje.
+
+Si la cuota de búsqueda se agota (error 429), se vuelve a preguntar SIN
+búsqueda, avisándole al modelo que no cite fuentes, y la respuesta sale
+marcada como "sin verificar". Así el usuario recibe algo útil y honesto.
 """
 import logging
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
-from app.ia.base import Fuente, RespuestaIA
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA
 
 log = logging.getLogger(__name__)
+
+CODIGO_CUOTA_AGOTADA = 429
 
 
 def extraer_fuentes(respuesta) -> list[Fuente]:
@@ -39,6 +45,10 @@ def extraer_fuentes(respuesta) -> list[Fuente]:
     return fuentes
 
 
+def es_cuota_agotada(error: Exception) -> bool:
+    return isinstance(error, errors.APIError) and error.code == CODIGO_CUOTA_AGOTADA
+
+
 class ProveedorGemini:
     nombre = "gemini"
 
@@ -47,22 +57,39 @@ class ProveedorGemini:
         self.busqueda_web = busqueda_web
         self._cliente = genai.Client(api_key=api_key)
 
-    async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
-        # Herramienta de búsqueda en Google (grounding), si está activada.
-        herramientas = (
-            [types.Tool(google_search=types.GoogleSearch())] if self.busqueda_web else None
-        )
+    async def _consultar(self, pregunta: str, instrucciones: str, con_busqueda: bool):
+        """Hace UNA consulta a Gemini, con o sin la herramienta de búsqueda en Google."""
         configuracion = types.GenerateContentConfig(
             system_instruction=instrucciones,  # la "skill"
-            tools=herramientas,
+            tools=[types.Tool(google_search=types.GoogleSearch())] if con_busqueda else None,
+        )
+        # .aio = versión asíncrona: no bloquea el servidor mientras espera a Gemini.
+        return await self._cliente.aio.models.generate_content(
+            model=self.modelo, contents=pregunta, config=configuracion,
         )
 
-        # .aio = versión asíncrona: no bloquea el servidor mientras espera a Gemini.
-        respuesta = await self._cliente.aio.models.generate_content(
-            model=self.modelo,
-            contents=pregunta,
-            config=configuracion,
-        )
+    async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
+        con_busqueda = self.busqueda_web
+        if not con_busqueda:
+            instrucciones += AVISO_SIN_BUSQUEDA
+
+        try:
+            respuesta = await self._consultar(pregunta, instrucciones, con_busqueda)
+        except Exception as error:
+            if not es_cuota_agotada(error):
+                raise
+            if not con_busqueda:
+                raise ErrorCuotaIA(str(error)) from error
+
+            # Se agotó la cuota de búsqueda: probamos sin búsqueda.
+            log.warning("Cuota de búsqueda web agotada (429): respondo sin búsqueda, marcado como sin verificar")
+            con_busqueda = False
+            try:
+                respuesta = await self._consultar(pregunta, instrucciones + AVISO_SIN_BUSQUEDA, False)
+            except Exception as error_sin_busqueda:
+                if es_cuota_agotada(error_sin_busqueda):
+                    raise ErrorCuotaIA(str(error_sin_busqueda)) from error_sin_busqueda
+                raise
 
         uso = respuesta.usage_metadata
         return RespuestaIA(
@@ -70,4 +97,5 @@ class ProveedorGemini:
             fuentes=extraer_fuentes(respuesta),
             tokens_entrada=(uso.prompt_token_count or 0) if uso else 0,
             tokens_salida=(uso.candidates_token_count or 0) if uso else 0,
+            busco_en_web=con_busqueda,
         )

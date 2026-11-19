@@ -15,7 +15,7 @@ from functools import lru_cache
 
 from app.autorizados import FiltroAutorizados, FuenteArchivo
 from app.config import Configuracion
-from app.ia.base import formatear_para_whatsapp
+from app.ia.base import ErrorCuotaIA, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
 from app.skills import cargar_skill
@@ -25,6 +25,10 @@ log = logging.getLogger(__name__)
 
 MENSAJE_ERROR_IA = (
     "No pude procesar tu consulta en este momento. Probá de nuevo en unos minutos."
+)
+MENSAJE_CUOTA_IA = (
+    "Se agotó por ahora la cuota de consultas a la IA. "
+    "Probá más tarde o avisale al administrador del bot."
 )
 
 
@@ -52,9 +56,9 @@ async def generar_respuesta_ia(texto: str, config: Configuracion) -> str:
     segundos = time.perf_counter() - inicio
 
     log.info(
-        "IA (%s) respondió en %.1f s | tokens entrada=%d salida=%d | fuentes=%d",
-        proveedor.nombre, segundos, respuesta.tokens_entrada,
-        respuesta.tokens_salida, len(respuesta.fuentes),
+        "IA (%s) respondió en %.1f s | tokens entrada=%d salida=%d | búsqueda web=%s | fuentes=%d",
+        proveedor.nombre, segundos, respuesta.tokens_entrada, respuesta.tokens_salida,
+        "sí" if respuesta.busco_en_web else "no", len(respuesta.fuentes),
     )
     return formatear_para_whatsapp(respuesta)
 
@@ -73,6 +77,10 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         if config.modo_respuesta == "ia":
             try:
                 respuesta = await generar_respuesta_ia(mensaje.texto, config)
+            except ErrorCuotaIA:
+                # Cuota agotada: un error esperable, alcanza con una línea de log.
+                log.error("Cuota de la IA agotada (429). Revisar el plan en https://ai.dev/rate-limit")
+                respuesta = MENSAJE_CUOTA_IA
             except Exception:
                 # Si la IA falla (clave inválida, sin cuota, caída), avisamos
                 # al usuario en vez de dejarlo sin respuesta.
