@@ -1,4 +1,4 @@
-"""Tests del manejo de números de Argentina (549 / 54)."""
+"""Tests del manejo de números de Argentina (549 / 54 / 15)."""
 from app.telefonos import normalizar, solo_digitos, variantes_para_envio
 
 
@@ -24,12 +24,26 @@ def test_normalizar_no_toca_otros_paises():
     assert normalizar("15551234567") == "15551234567"
 
 
-def test_variantes_desde_numero_con_9():
-    assert variantes_para_envio("5491112345678") == ["5491112345678", "541112345678"]
+def test_variantes_desde_numero_con_9_buenos_aires():
+    assert variantes_para_envio("5491112345678") == [
+        "5491112345678",   # tal como vino (con 9)
+        "541112345678",    # sin 9
+        "54111512345678",  # con 15, área de 2 dígitos (11)  <- el correcto para CABA
+        "54111152345678",  # con 15, área de 3 dígitos
+        "54111215345678",  # con 15, área de 4 dígitos
+    ]
 
 
 def test_variantes_desde_numero_sin_9():
-    assert variantes_para_envio("541112345678") == ["541112345678", "5491112345678"]
+    variantes = variantes_para_envio("541112345678")
+    assert variantes[:2] == ["541112345678", "5491112345678"]
+    assert "54111512345678" in variantes
+
+
+def test_variantes_mendoza_incluye_el_formato_con_15():
+    # Caso real: Meta solo aceptó 54 261 15 346-9521
+    assert "54261153469521" in variantes_para_envio("5492613469521")
+    assert normalizar("+54 9 261 346-9521") == "5492613469521"
 
 
 def test_variantes_de_otro_pais_es_una_sola():
@@ -39,4 +53,4 @@ def test_variantes_de_otro_pais_es_una_sola():
 def test_codigo_de_area_del_interior():
     # Córdoba (351): 54 9 351 123-4567
     assert normalizar("543511234567") == "5493511234567"
-    assert variantes_para_envio("5493511234567") == ["5493511234567", "543511234567"]
+    assert variantes_para_envio("5493511234567")[:2] == ["5493511234567", "543511234567"]

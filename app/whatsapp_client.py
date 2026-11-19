@@ -22,6 +22,11 @@ LARGO_MAXIMO = 4000
 ERROR_NUMERO_NO_PERMITIDO = 131030  # el destinatario no está en la lista permitida
 ERROR_TOKEN_INVALIDO = 190          # token vencido o inválido
 
+# Número como llega de Meta -> formato que Meta aceptó para enviarle.
+# Así, después del primer mensaje, no se repiten los intentos fallidos.
+# Está en memoria: si se reinicia el servidor, se vuelve a averiguar.
+formatos_que_funcionaron: dict[str, str] = {}
+
 
 def dividir_texto(texto: str, largo_maximo: int = LARGO_MAXIMO) -> list[str]:
     """
@@ -105,8 +110,8 @@ async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
     Envía un texto (dividido en varios mensajes si es muy largo).
     Devuelve True si Meta aceptó todas las partes.
 
-    Si Meta responde 131030 (número no permitido), reintenta con la otra
-    variante del número argentino (con o sin 9). Ver app/telefonos.py.
+    Si Meta responde 131030 (número no permitido), reintenta con las otras
+    variantes del número argentino (con o sin 9, con 15). Ver app/telefonos.py.
     """
     url = (
         f"https://graph.facebook.com/{config.graph_api_version}"
@@ -114,14 +119,21 @@ async def enviar_texto(config: Configuracion, numero: str, texto: str) -> bool:
     )
     # El token va en la cabecera, nunca en la URL ni en los logs.
     cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
+
     variantes = variantes_para_envio(numero)
+    # Si ya sabemos qué formato acepta Meta para este número, lo probamos primero.
+    conocido = formatos_que_funcionaron.get(numero)
+    if conocido:
+        variantes = [conocido] + [v for v in variantes if v != conocido]
 
     async with httpx.AsyncClient(timeout=TIMEOUT_SEGUNDOS) as cliente:
         for parte in dividir_texto(texto, LARGO_MAXIMO):
             destino_ok = await _enviar_parte(cliente, url, cabeceras, variantes, parte)
             if destino_ok is None:
                 return False
-            # Ya sabemos qué formato del número acepta Meta: lo usamos para el resto.
+            # Ya sabemos qué formato del número acepta Meta: lo usamos para el resto
+            # de las partes y lo recordamos para los próximos mensajes.
             variantes = [destino_ok]
+            formatos_que_funcionaron[numero] = destino_ok
 
     return True

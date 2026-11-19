@@ -28,6 +28,18 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
 **Verificado:** tests automáticos y arranque del servidor (incluida la verificación GET con `curl`).
 **No verificado todavía:** mensajes reales con Meta y consultas reales a Gemini (falta el `.env` con las claves).
 
+### 19/11/2026: Primera prueba real con Meta
+
+- Token del número de prueba cargado y validado contra la Graph API (número +1 555-167-9724, calidad GREEN).
+- Servidor levantado con ngrok apuntando al puerto 8000: **el webhook recibió el mensaje y el filtro de
+  autorizados funcionó**.
+- **Problema:** Meta rechazó la respuesta con el error 131030 tanto "con 9" (`549 261...`) como "sin 9" (`54 261...`).
+- **Causa:** para Argentina, la lista de destinatarios del número de prueba acepta el formato local viejo
+  `54 + código de área + 15 + número` (`54 261 15 346-9521`).
+- **Solución:** se agregó la variante con 15 (probando códigos de área de 2, 3 y 4 dígitos) y el bot recuerda
+  qué formato funcionó para cada número. 68 tests.
+- Además, los errores de configuración ya no muestran valores del `.env` (para no exponer el token en la consola).
+
 **Estado de las ramas:** cada etapa está encima de la anterior. `main` solo tiene la etapa 1.
 Cuando las pruebas den bien, se unen a `main`.
 
@@ -40,7 +52,7 @@ Cuando las pruebas den bien, se unen a `main`.
 | FastAPI + Python local (venv) para desarrollar; Docker al final | Más rápido para iterar y depurar; Docker queda para dejarlo instalado en un servidor |
 | Responder 200 enseguida y procesar en segundo plano | Si Meta no recibe el 200 a tiempo, reintenta y se duplican mensajes |
 | Además, descartar duplicados por id de mensaje | Meta igual puede reenviar un mensaje aunque haya recibido el 200 |
-| Números argentinos: comparar siempre "con 9"; enviar probando 549 y, ante el error 131030, 54 | Meta manda 549 pero a veces solo acepta enviar a 54 (o al revés) |
+| Números argentinos: comparar siempre "con 9"; enviar probando 549, 54 y 54 + área + 15 ante el error 131030 | Meta manda 549 pero la lista de prueba puede tener otro formato (caso real: solo aceptó el de 15) |
 | A los no autorizados no se les responde nada | No confirmar que el número es un bot y no gastar IA ni mensajes |
 | Sin archivo de autorizados, nadie está autorizado | Ante un error, es más seguro bloquear que dejar pasar a todos |
 | La lista de autorizados no se sube a git | Son datos personales |

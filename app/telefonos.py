@@ -9,10 +9,18 @@ Los celulares argentinos, en formato internacional, llevan un 9 después del 54:
     +54 11 1234-5678     ->   541112345678    (12 dígitos, SIN 9)
 
 En el webhook, Meta manda el remitente CON el 9 (549...).
-Pero al ENVIAR, a veces Meta solo acepta el número SIN el 9 (54...), según
-cómo quedó registrado (por ejemplo, en la lista de destinatarios permitidos
-del número de prueba). Si no coincide, responde el error 131030
-("Recipient phone number not in allowed list"). También puede pasar al revés.
+Pero al ENVIAR, Meta compara contra cómo quedó registrado el número (por
+ejemplo, en la lista de destinatarios permitidos del número de prueba), y
+ese registro puede estar en otro formato:
+
+    5492613469521     CON 9        (como llega en el webhook)
+    542613469521      SIN 9
+    54261153469521    SIN 9 y CON 15 después del código de área
+                      (formato local viejo: 0261 15 346-9521)
+
+Si no coincide, responde el error 131030 ("Recipient phone number not in
+allowed list"). Comprobado en la práctica: con un número de Mendoza (261)
+cargado en Meta como +54 9 261..., solo funcionó el formato con 15.
 
 LA SOLUCIÓN
 -----------
@@ -20,7 +28,11 @@ LA SOLUCIÓN
    usamos una forma única: siempre CON 9. Así "541112345678" y
    "5491112345678" se consideran el mismo número.  -> normalizar()
 2. Para ENVIAR, probamos primero el número tal como vino y, si Meta
-   devuelve 131030, reintentamos con la otra variante.  -> variantes_para_envio()
+   devuelve 131030, reintentamos con las otras variantes.  -> variantes_para_envio()
+   Como el código de área puede tener 2, 3 o 4 dígitos (11, 261, 2954),
+   el 15 se prueba en esas tres posiciones. Los formatos que no existen
+   simplemente devuelven 131030 y se pasa al siguiente.
+   Cuando una variante funciona, se recuerda (ver whatsapp_client.py).
 
 (México tiene el mismo problema con 521 / 52; se podría agregar igual.)
 """
@@ -60,18 +72,36 @@ def normalizar(numero: str) -> str:
     return n
 
 
+LARGOS_CODIGO_AREA = (2, 3, 4)  # 11 (CABA) / 261 (Mendoza) / 2954 (Santa Rosa)
+
+
+def variantes_con_15(nacional: str) -> list[str]:
+    """
+    Formato local viejo: 54 + código de área + 15 + número.
+    Como no sabemos cuántos dígitos tiene el código de área, armamos las tres opciones.
+
+    '2613469521' -> ['54261513469521', '54261153469521', '54261315469521']
+    """
+    return [PREFIJO_AR + nacional[:largo] + "15" + nacional[largo:] for largo in LARGOS_CODIGO_AREA]
+
+
 def variantes_para_envio(numero: str) -> list[str]:
     """
     Lista de formas de escribir el número para enviarle un mensaje, en orden.
-    Primero va el número tal como vino y después la alternativa argentina.
+    Primero va el número tal como vino y después las alternativas argentinas.
 
-    '5491112345678' -> ['5491112345678', '541112345678']
-    '541112345678'  -> ['541112345678', '5491112345678']
-    '34600111222'   -> ['34600111222']   (no es argentino: una sola opción)
+    '5492613469521' -> ['5492613469521',      con 9 (como vino)
+                        '542613469521',       sin 9
+                        '54261513469521',     con 15 (área de 2 dígitos)
+                        '54261153469521',     con 15 (área de 3 dígitos)  <- Mendoza
+                        '54261315469521']     con 15 (área de 4 dígitos)
+    '34600111222'   -> ['34600111222']        no es argentino: una sola opción
     """
     n = solo_digitos(numero)
     if es_argentino_con_9(n):
-        return [n, PREFIJO_AR + n[len(PREFIJO_AR_CELULAR):]]
+        nacional = n[len(PREFIJO_AR_CELULAR):]  # los 10 dígitos: área + número
+        return [n, PREFIJO_AR + nacional] + variantes_con_15(nacional)
     if es_argentino_sin_9(n):
-        return [n, PREFIJO_AR_CELULAR + n[len(PREFIJO_AR):]]
+        nacional = n[len(PREFIJO_AR):]
+        return [n, PREFIJO_AR_CELULAR + nacional] + variantes_con_15(nacional)
     return [n]

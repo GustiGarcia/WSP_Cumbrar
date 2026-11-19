@@ -299,19 +299,32 @@ META_APP_SECRET=<Meta for Developers → Configuración de la app → Básica �
 Los celulares argentinos en formato internacional llevan un 9: `+54 9 11 1234-5678` → `5491112345678`.
 
 - En el webhook, Meta manda el remitente **con** 9.
-- Para enviar, Meta a veces solo acepta el número **sin** 9 (`541112345678`), según cómo quedó registrado
-  (por ejemplo en la lista de destinatarios del número de prueba). Si no coincide, devuelve el error
+- Para enviar, Meta compara contra cómo quedó registrado el número (por ejemplo en la lista de destinatarios
+  del número de prueba), y puede estar en otro formato. Si no coincide, devuelve el error
   **131030** ("Recipient phone number not in allowed list").
 
-Qué hace el código (`app/telefonos.py`):
+Formatos que se prueban, en orden (ejemplo de Mendoza, 261):
 
-1. **Para enviar:** prueba primero el número tal como vino; si Meta responde 131030, reintenta con la otra
-   variante (con o sin 9) y lo deja en el log.
+| Formato | Ejemplo |
+|---|---|
+| Con 9 (como llega) | `5492613469521` |
+| Sin 9 | `542613469521` |
+| Sin 9 y con **15** después del código de área (formato local viejo) | `54261153469521` |
+
+**Caso real comprobado (19/11/2026):** con el número cargado en Meta como `+54 9 261 346-9521`, Meta rechazó
+"con 9" y "sin 9" y **solo aceptó el formato con 15**.
+
+Qué hace el código (`app/telefonos.py` y `app/whatsapp_client.py`):
+
+1. **Para enviar:** prueba primero el número tal como vino; si Meta responde 131030, reintenta con las otras
+   variantes. Como el código de área puede tener 2, 3 o 4 dígitos (11, 261, 2954), el 15 se prueba en las tres
+   posiciones. El formato que funcionó **se recuerda**, así los próximos mensajes salen al primer intento.
 2. **Para comparar** (lista de autorizados): convierte todo a una forma única **con 9**, así
    `541112345678` y `5491112345678` cuentan como el mismo número.
 
-Si ninguna de las dos variantes funciona, revisá cómo está cargado el número en la lista de destinatarios
-del panel de Meta.
+Si ninguna variante funciona, revisá cómo está cargado el número en la lista de destinatarios del panel de Meta.
+Con un número propio en producción (no el de prueba) no hay lista de destinatarios, y normalmente el primer
+intento funciona.
 
 ---
 

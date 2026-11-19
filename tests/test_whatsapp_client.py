@@ -11,33 +11,47 @@ import pytest
 import app.whatsapp_client as wc
 from app.config import Configuracion
 
+ERROR_131030 = {"error": {"code": 131030, "message": "Recipient phone number not in allowed list"}}
+
 
 def config():
     return Configuracion(_env_file=None, whatsapp_token="t",
                          whatsapp_phone_number_id="123", whatsapp_verify_token="v")
 
 
-@pytest.fixture
-def meta_falsa(monkeypatch):
+@pytest.fixture(autouse=True)
+def olvidar_formatos():
+    """Cada test arranca sin formatos recordados."""
+    wc.formatos_que_funcionaron.clear()
+    yield
+    wc.formatos_que_funcionaron.clear()
+
+
+def simular_meta(monkeypatch, acepta: set[str]) -> list[str]:
     """
-    Simula la Graph API. Devuelve la lista de pedidos recibidos.
-    Solo acepta el número SIN 9 (como pasa a veces con números argentinos).
+    Simula la Graph API: solo acepta enviar a los números de 'acepta'
+    (como la lista de destinatarios del número de prueba).
+    Devuelve la lista de números a los que se intentó enviar.
     """
-    pedidos = []
+    intentos = []
 
     def responder(request: httpx.Request) -> httpx.Response:
-        cuerpo = json.loads(request.content)
-        pedidos.append(cuerpo)
-        if cuerpo["to"].startswith("549"):
-            return httpx.Response(400, json={"error": {"code": 131030, "message": "not in allowed list"}})
-        return httpx.Response(200, json={"messages": [{"id": "wamid.OK"}]})
+        destino = json.loads(request.content)["to"]
+        intentos.append(destino)
+        if destino in acepta:
+            return httpx.Response(200, json={"messages": [{"id": "wamid.OK"}]})
+        return httpx.Response(400, json=ERROR_131030)
 
     cliente_real = httpx.AsyncClient
     monkeypatch.setattr(
         wc.httpx, "AsyncClient",
         lambda **kw: cliente_real(transport=httpx.MockTransport(responder), **kw),
     )
-    return pedidos
+    return intentos
+
+
+def enviar(numero, texto="hola"):
+    return asyncio.run(wc.enviar_texto(config(), numero, texto))
 
 
 # ---------- División de textos largos ----------
@@ -58,32 +72,60 @@ def test_palabra_larguisima_se_corta_igual():
     assert [len(p) for p in partes] == [100, 100, 50]
 
 
-# ---------- Envío con reintento 549 / 54 ----------
+# ---------- Envío con reintentos por formato del número ----------
 
-def test_reintenta_sin_9_si_meta_devuelve_131030(meta_falsa):
-    ok = asyncio.run(wc.enviar_texto(config(), "5491112345678", "hola"))
-    assert ok
-    assert [p["to"] for p in meta_falsa] == ["5491112345678", "541112345678"]
+def test_si_acepta_el_numero_tal_cual_no_reintenta(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta={"5491112345678"})
+    assert enviar("5491112345678")
+    assert intentos == ["5491112345678"]
 
 
-def test_texto_largo_usa_el_numero_que_funciono_en_todas_las_partes(meta_falsa, monkeypatch):
+def test_reintenta_sin_9_si_meta_devuelve_131030(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta={"541112345678"})
+    assert enviar("5491112345678")
+    assert intentos == ["5491112345678", "541112345678"]
+
+
+def test_caso_real_mendoza_solo_acepta_el_formato_con_15(monkeypatch):
+    # Caso comprobado: número de Mendoza (261) que Meta solo aceptó como 54 261 15 ...
+    intentos = simular_meta(monkeypatch, acepta={"54261153469521"})
+    assert enviar("5492613469521")
+    assert intentos == ["5492613469521", "542613469521", "54261513469521", "54261153469521"]
+
+
+def test_recuerda_el_formato_para_el_proximo_mensaje(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta={"54261153469521"})
+    enviar("5492613469521")
+    intentos.clear()
+
+    assert enviar("5492613469521", "segundo mensaje")
+    assert intentos == ["54261153469521"]  # directo, sin intentos fallidos
+
+
+def test_texto_largo_usa_el_formato_que_funciono_en_todas_las_partes(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta={"541112345678"})
     monkeypatch.setattr(wc, "LARGO_MAXIMO", 10)
-    ok = asyncio.run(wc.enviar_texto(config(), "5491112345678", "uno dos\ntres"))
-    assert ok
+    assert enviar("5491112345678", "uno dos\ntres")
     # 1 intento fallido + 2 partes enviadas directo al número sin 9
-    assert [p["to"] for p in meta_falsa] == ["5491112345678", "541112345678", "541112345678"]
+    assert intentos == ["5491112345678", "541112345678", "541112345678"]
+
+
+def test_si_ningun_formato_sirve_devuelve_false(monkeypatch):
+    intentos = simular_meta(monkeypatch, acepta=set())
+    assert enviar("5492613469521") is False
+    assert len(intentos) == 5  # probó las 5 variantes
 
 
 def test_otro_error_no_reintenta(monkeypatch):
-    pedidos = []
+    intentos = []
 
     def responder(request):
-        pedidos.append(request)
+        intentos.append(request)
         return httpx.Response(401, json={"error": {"code": 190, "message": "token vencido"}})
 
     cliente_real = httpx.AsyncClient
     monkeypatch.setattr(wc.httpx, "AsyncClient",
                         lambda **kw: cliente_real(transport=httpx.MockTransport(responder), **kw))
 
-    assert asyncio.run(wc.enviar_texto(config(), "5491112345678", "hola")) is False
-    assert len(pedidos) == 1
+    assert enviar("5491112345678") is False
+    assert len(intentos) == 1
