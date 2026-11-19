@@ -40,8 +40,20 @@ Sirve como apoyo para la defensa y para retomar el trabajo.
   qué formato funcionó para cada número. 68 tests.
 - Además, los errores de configuración ya no muestran valores del `.env` (para no exponer el token en la consola).
 
-**Estado de las ramas:** cada etapa está encima de la anterior. `main` solo tiene la etapa 1.
-Cuando las pruebas den bien, se unen a `main`.
+### 19/11/2026: Unión de ramas y Etapa 4 (Docker)
+
+- Con el eco funcionando en WhatsApp real, las etapas 1 a 3 se unieron a `main` (sin conflictos: cada
+  rama estaba encima de la anterior).
+- **Etapa 4** en la rama `etapa-4-docker`: `Dockerfile`, `.dockerignore` y `docker-compose.yml`, con un
+  perfil opcional `tunel` que levanta ngrok también en Docker (para una PC de la oficina).
+- Dependencias separadas: `requirements.txt` (para correr) y `requirements-dev.txt` (más pytest).
+- **Verificado:** la imagen se construye, el contenedor arranca, responde `/salud` y la verificación del
+  webhook, Docker lo marca `healthy` y corre con un usuario sin privilegios. Probado en el puerto 8010
+  y después borrado.
+- **No verificado:** el perfil `tunel` (necesita el authtoken de ngrok) ni un mensaje real pasando por Docker.
+- **Pendiente de probar:** el filtro con WhatsApp real y las respuestas con Gemini.
+
+**Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---
 
@@ -141,8 +153,8 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
 
 | Etapa | Contenido |
 |---|---|
-| 4 | Docker + docker-compose (para el VPS o la PC de la oficina) |
-| — | Unir las ramas a `main` después de probar |
+| — | Probar el filtro y Gemini con WhatsApp real |
+| — | Probar un mensaje real pasando por Docker y unir `etapa-4-docker` a `main` |
 | Futuro | Lista de autorizados en Google Sheets |
 | Futuro | Proveedor GPT Luna (pasos en el README) |
 | Futuro | Memoria de conversación, comando `/nuevo` |

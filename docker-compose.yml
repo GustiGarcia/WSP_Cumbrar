@@ -1,0 +1,39 @@
+# Cómo levantar el bot con Docker:
+#
+#   docker compose up -d --build          solo el bot (puerto 8000)
+#   docker compose --profile tunel up -d  el bot + ngrok (para una PC sin IP pública)
+#   docker compose logs -f bot            ver los logs en vivo
+#   docker compose down                   apagar todo
+#
+# Ver README, sección "Docker".
+
+services:
+  bot:
+    build: .
+    container_name: whatsapp-bot
+    # Las claves se leen del .env (no quedan dentro de la imagen)
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      # Lista de autorizados y skills: se editan en la PC y el bot ve los cambios
+      # sin reconstruir ni reiniciar (":ro" = el contenedor solo puede leer)
+      - ./data:/app/data:ro
+      - ./skills:/app/skills:ro
+    # Si el bot se cae o se reinicia la PC (con Docker Desktop abierto), vuelve a arrancar solo
+    restart: unless-stopped
+
+  # Túnel ngrok OPCIONAL: solo arranca con "--profile tunel".
+  # Sirve para dejar todo corriendo en una PC de la oficina sin abrir puertos.
+  # En un VPS con dominio propio no hace falta.
+  ngrok:
+    image: ngrok/ngrok:3
+    profiles: ["tunel"]
+    container_name: whatsapp-ngrok
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN:-}
+    # "bot" es el nombre del servicio de arriba: dentro de Docker se llega por ese nombre
+    command: http --url=${NGROK_DOMINIO:-} bot:8000
+    depends_on:
+      - bot
+    restart: unless-stopped

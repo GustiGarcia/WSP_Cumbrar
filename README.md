@@ -3,14 +3,14 @@
 Servidor en Python que recibe mensajes de WhatsApp por la **WhatsApp Cloud API** de Meta y los responde.
 Es la versión "con código propio" del prototipo hecho en n8n.
 
-**Estado actual: Etapa 3 — respuestas con Gemini y la skill "perfil de empresa", solo para autorizados.**
+**Estado actual: Etapa 4 — todo lo anterior, listo para correr también en Docker.**
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 1 | Verificación de Meta, recepción, eco, duplicados, firma opcional, números AR | ✅ |
 | 2 | Filtro de números autorizados (archivo; después Google Sheets) | ✅ |
 | 3 | Respuestas con IA (Gemini; preparado para GPT Luna u otros) + skill "perfil de empresa" | ✅ |
-| 4 | Docker + docker-compose | pendiente |
+| 4 | Docker + docker-compose (con túnel ngrok opcional) | ✅ |
 
 Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
 
@@ -47,7 +47,7 @@ app/
     base.py          interfaz común de proveedores + formato para WhatsApp
     gemini.py        proveedor Gemini (con búsqueda en Google para las fuentes)
     fabrica.py       elige el proveedor según PROVEEDOR_IA
-  whatsapp_client.py envía mensajes por la Graph API (con reintento 549/54)
+  whatsapp_client.py envía mensajes por la Graph API (reintenta formatos 549 / 54 / 15)
   telefonos.py       normalización de números de Argentina
   seguridad.py       verificación de la firma X-Hub-Signature-256
   duplicados.py      recuerda ids de mensajes ya procesados
@@ -57,6 +57,11 @@ skills/
 data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
 tests/               tests con pytest
+docs/BITACORA.md     registro de trabajo, decisiones y pendientes
+Dockerfile           receta de la imagen de Docker
+docker-compose.yml   cómo levantar el bot (y el túnel ngrok opcional) con Docker
+requirements.txt     dependencias para correr el bot
+requirements-dev.txt lo anterior + herramientas de desarrollo (pytest)
 ```
 
 ---
@@ -70,7 +75,7 @@ En PowerShell, dentro de la carpeta del proyecto:
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 > Si `Activate.ps1` da error de "ejecución de scripts deshabilitada", correr una vez:
@@ -79,7 +84,7 @@ pip install -r requirements.txt
 ### ¿Python local o Docker?
 
 - **Python local (recomendado para desarrollar):** se instala en un minuto, `--reload` aplica los cambios al guardar y se depura fácil desde VS Code.
-- **Docker (etapa 4):** empaqueta todo en una imagen que corre igual en cualquier máquina o servidor. Es lo que conviene para dejarlo funcionando en un VPS o en una PC de la oficina.
+- **Docker (etapa 4):** empaqueta todo en una imagen que corre igual en cualquier máquina o servidor. Es lo que conviene para dejarlo funcionando en un VPS o en una PC de la oficina. Ver la sección 10.
 
 ---
 
@@ -339,3 +344,73 @@ intento funciona.
 - **Solo texto:** audios, imágenes y documentos se ignoran por ahora.
 - **Segundo plano:** `BackgroundTasks` corre dentro del mismo proceso. Alcanza para este volumen; si el servidor
   se apaga a mitad de una tarea, ese mensaje no se responde.
+
+---
+
+## 10. Docker
+
+Docker empaqueta el bot con su Python y sus librerías en una **imagen**. Esa imagen corre igual en esta PC,
+en una PC de la oficina o en un VPS: no hace falta instalar Python ni crear el entorno virtual.
+
+Requisito: Docker Desktop abierto (en Windows) o Docker instalado (en Linux).
+
+### Qué lleva la imagen y qué no
+
+| Dentro de la imagen | Fuera (se pasa al correrla) |
+|---|---|
+| Python 3.12, las librerías de `requirements.txt` | Las claves: se leen del `.env` |
+| El código (`app/`) y la skill por defecto | La lista de autorizados: se monta la carpeta `data/` |
+| | Las skills: se monta `skills/`, así se editan sin reconstruir |
+
+La imagen corre con un usuario sin privilegios (`bot`), revisa sola cada 30 s que el servidor responda
+(`/salud`) y muestra los logs con la hora de Argentina.
+
+### Levantar solo el bot (puerto 8000)
+
+```powershell
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+El primer `--build` tarda un par de minutos; después es casi instantáneo. Con el bot en Docker, ngrok
+se corre como siempre (`ngrok http --url=... 8000`) en otra terminal.
+
+> No se puede tener a la vez el servidor local (`uvicorn ... --port 8000`) y el de Docker: los dos usan el puerto 8000.
+
+### Levantar el bot + el túnel ngrok (todo en Docker)
+
+Sirve para dejarlo corriendo en una PC de la oficina sin terminales abiertas. En el `.env`:
+
+```
+NGROK_AUTHTOKEN=<tu authtoken de https://dashboard.ngrok.com/get-started/your-authtoken>
+NGROK_DOMINIO=grant-impending-proven.ngrok-free.dev
+```
+
+```powershell
+docker compose --profile tunel up -d --build
+```
+
+Antes hay que cerrar cualquier otro ngrok que use el mismo dominio.
+
+### Comandos útiles
+
+| Para | Comando |
+|---|---|
+| Ver los logs en vivo | `docker compose logs -f bot` |
+| Ver si está sano | `docker compose ps` (columna STATUS: `healthy`) |
+| Aplicar cambios del código | `docker compose up -d --build` |
+| Aplicar cambios del `.env` | `docker compose up -d` (recrea el contenedor) |
+| Apagar | `docker compose down` (o `docker compose --profile tunel down`) |
+
+Los cambios en `data/autorizados.txt` y en `skills/` se toman **sin reiniciar**.
+
+`restart: unless-stopped`: si el bot se cae, o se reinicia la PC y Docker Desktop arranca solo,
+el bot vuelve a levantarse. Para eso, en Docker Desktop activá *Settings → General → Start Docker Desktop when you sign in*.
+
+### En un VPS (Linux)
+
+1. Instalar Docker (`curl -fsSL https://get.docker.com | sh`).
+2. Copiar el proyecto (por ejemplo con `git clone`), crear el `.env` y `data/autorizados.txt` en el servidor.
+3. `docker compose up -d --build`.
+4. Para HTTPS: un dominio propio con un proxy como Caddy delante del puerto 8000, o el perfil `tunel` con ngrok.
+5. En Meta, cambiar la URL del webhook por la del servidor.

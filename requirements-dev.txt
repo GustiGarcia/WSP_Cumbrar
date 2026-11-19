@@ -1,0 +1,4 @@
+# Todo lo necesario para correr el bot...
+-r requirements.txt
+# ...más las herramientas de desarrollo
+pytest>=8.0
