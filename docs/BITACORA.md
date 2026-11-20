@@ -104,6 +104,17 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Pendiente:** el número quedó dentro de una cuenta de WhatsApp de otro negocio (el local del
   desarrollador), con su tarjeta. Hay que migrarlo a una cuenta de la consultora antes de entregarlo.
 
+### 20/11/2026: Token permanente
+
+- La verificación por SMS de Meta no llegaba: la cuenta de Facebook tenía el celular guardado **sin el 9**
+  (`+54 261 ...`) y Meta no permitía agregarlo de nuevo con el 9 ("ya figura en tu cuenta"). Se resolvió
+  corrigiendo el teléfono de la cuenta.
+- Se generó el token desde **Usuarios del sistema → "Employee"**: tipo `SYSTEM_USER`, **no vence**, con permisos
+  `whatsapp_business_messaging` y `whatsapp_business_management`.
+- Verificado: el token ve el número (+54 9 261 389-2309, DuE Consultora, CONNECTED), la cuenta sigue suscripta a
+  la app "Asistente DuE", el bot quedó `healthy` y la URL pública de ngrok responde.
+- **Pendiente:** reactivar la autenticación en dos pasos de la cuenta de Facebook (mejor con app de autenticación).
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---
