@@ -139,6 +139,18 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - Prueba real con OpenAI: `/ayuda` respondió sin IA; un texto de reunión sin comando fue a `reunion` (elección
   automática) y se resumió en 2,7 s con ~300 tokens. 116 tests.
 
+### 20/11/2026: Skills del catálogo de DuE
+
+- Se revisó el catálogo de skills de DuE (49 skills): ~27 sirven en el bot (solo instrucciones o búsqueda web);
+  las que ejecutan código o generan archivos (Word, PowerPoint, diseños) no sirven por WhatsApp.
+- Se importaron 4, **adaptadas** al español y al formato de WhatsApp: `/competencia` (con búsqueda web),
+  `/contenido`, `/plan` y `/copy`. Origen y licencia en el campo `origen:` de cada archivo
+  (Apache-2.0 y MIT).
+- **Prueba real de la elección automática:** 7 de 7 mensajes de ejemplo fueron a la skill correcta.
+- Arreglo: una línea de hashtags (`#Marketing #DuE`) se tomaba como título de Markdown. 118 tests.
+- **Pendiente:** las 6 skills propias de DuE (auditorías, inteligencia competitiva) no son públicas; para
+  sumarlas hacen falta sus archivos.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

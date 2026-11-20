@@ -69,7 +69,8 @@ def markdown_a_whatsapp(texto: str) -> str:
     texto = re.sub(r"[ \t]?\(\[[^\]]+\]\(https?://[^)\s]+\)\)", "", texto)
     texto = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1", texto)
     texto = re.sub(r"\*\*(.+?)\*\*", r"*\1*", texto)
-    texto = re.sub(r"^#{1,6}\s*(.+?)\s*$", r"*\1*", texto, flags=re.MULTILINE)
+    # Título = "#" + ESPACIO. Así no se confunde con una línea de hashtags (#Marketing #DuE).
+    texto = re.sub(r"^#{1,6}[ \t]+(.+?)\s*$", r"*\1*", texto, flags=re.MULTILINE)
     return texto.strip()
 
 

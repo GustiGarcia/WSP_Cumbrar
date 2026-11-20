@@ -47,5 +47,13 @@ def test_carpeta_sin_skills_da_error_claro(tmp_path):
 
 def test_las_skills_del_proyecto_cargan_bien():
     skills = cargar_skills("skills")
-    assert {"perfil", "reunion", "general"} <= set(skills)
+    assert {"perfil", "reunion", "general", "competencia", "contenido", "plan", "copy"} <= set(skills)
     assert skills["reunion"].busqueda_web is False
+    assert skills["competencia"].busqueda_web is True
+
+
+def test_las_skills_del_proyecto_tienen_descripcion_y_comandos_distintos():
+    skills = cargar_skills("skills").values()
+    assert all(s.descripcion for s in skills)              # la IA elige por la descripción
+    comandos = [s.comando for s in skills]
+    assert len(comandos) == len(set(comandos))             # sin comandos repetidos

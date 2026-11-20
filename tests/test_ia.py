@@ -209,3 +209,8 @@ def test_skill_sin_busqueda_no_manda_herramientas_ni_aviso():
     assert pedidos[0].tools is None
     assert AVISO_SIN_BUSQUEDA not in pedidos[0].system_instruction
     assert r.pidio_busqueda is False
+
+
+def test_hashtags_no_se_confunden_con_titulos():
+    texto = "## Novedades\nTexto del post\n#AnaliticaWeb #MarketingDigital #DuE"
+    assert markdown_a_whatsapp(texto) == "*Novedades*\nTexto del post\n#AnaliticaWeb #MarketingDigital #DuE"

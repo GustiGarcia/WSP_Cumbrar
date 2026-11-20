@@ -258,6 +258,15 @@ busqueda_web: si          (opcional; "no" para skills que no buscan en la web)
 | `perfil_empresa.md` | `/perfil` | sí | Perfil de una empresa, cada dato con su fuente |
 | `resumen_reunion.md` | `/reunion` | no | Resumen de notas o transcripción: temas, decisiones, tareas |
 | `general.md` | `/general` | sí | Consultas generales (es la skill por defecto) |
+| `competencia.md` | `/competencia` | sí | Competidores: posicionamiento, mensajes, oportunidades y amenazas |
+| `contenido.md` | `/contenido` | no | Post de redes, mail o newsletter, blog, gacetilla o caso de éxito |
+| `plan_campana.md` | `/plan` | no | Plan de campaña: objetivo, público, mensajes, canales, calendario, métricas |
+| `copy.md` | `/copy` | no | Textos de una página o landing orientados a conversión |
+
+Las últimas cuatro están **adaptadas** (traducidas, resumidas y con formato de WhatsApp) de skills públicas del
+catálogo de DuE: `competitive-brief`, `draft-content` y `campaign-plan` de *anthropics/knowledge-work-plugins*
+(licencia Apache-2.0) y `copywriting` de *coreyhaines31/marketingskills* (licencia MIT). El origen figura en el
+campo `origen:` de cada archivo.
 
 **Cómo elige el bot la skill** (`app/enrutador.py`):
 
@@ -268,7 +277,7 @@ busqueda_web: si          (opcional; "no" para skills que no buscan en la web)
 
 **Agregar una skill:** crear otro `.md` en `skills/` con su encabezado. No hay que tocar código ni reiniciar:
 las skills se leen en cada mensaje (en Docker, la carpeta está montada). El log de arranque muestra las skills
-cargadas: `Skills: /general, /perfil, /reunion | por defecto: general | elección automática: sí`.
+cargadas: `Skills: /competencia, /contenido, /copy, /general, /perfil, /plan, /reunion | ...`.
 
 ### Fuentes reales
 
