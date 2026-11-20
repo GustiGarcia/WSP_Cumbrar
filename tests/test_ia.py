@@ -214,3 +214,12 @@ def test_skill_sin_busqueda_no_manda_herramientas_ni_aviso():
 def test_hashtags_no_se_confunden_con_titulos():
     texto = "## Novedades\nTexto del post\n#AnaliticaWeb #MarketingDigital #DuE"
     assert markdown_a_whatsapp(texto) == "*Novedades*\nTexto del post\n#AnaliticaWeb #MarketingDigital #DuE"
+
+
+def test_armar_entrada_de_gemini():
+    from app.ia.base import Turno
+    from app.ia.gemini import armar_entrada
+    contenidos = armar_entrada("perfil de ACME", [Turno("usuario", "hola"), Turno("asistente", "dale")])
+    assert [(c.role, c.parts[0].text) for c in contenidos] == [
+        ("user", "hola"), ("model", "dale"), ("user", "perfil de ACME")]
+    assert armar_entrada("solo", None) == "solo"

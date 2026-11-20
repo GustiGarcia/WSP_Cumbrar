@@ -29,6 +29,13 @@ class ErrorCuotaIA(Exception):
 
 
 @dataclass
+class Turno:
+    """Un mensaje anterior de la conversación, para que la IA tenga contexto."""
+    rol: str    # "usuario" o "asistente"
+    texto: str
+
+
+@dataclass
 class Fuente:
     titulo: str  # nombre del sitio (ej: "afip.gob.ar")
     url: str
@@ -49,11 +56,13 @@ class ProveedorIA(Protocol):
 
     nombre: str
 
-    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True) -> RespuestaIA:
+    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
+                        historial: list[Turno] | None = None) -> RespuestaIA:
         """
         pregunta:      el mensaje del usuario.
         instrucciones: la "skill" (archivo Markdown) que define cómo responder.
         busqueda_web:  False para skills que no necesitan buscar en la web.
+        historial:     mensajes anteriores de la conversación (memoria), del más viejo al más nuevo.
         """
         ...
 

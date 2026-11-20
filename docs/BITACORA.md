@@ -164,6 +164,17 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Pendiente:** probar con una nota de voz real por WhatsApp; para reuniones de más de 25 MB habría que cortar
   el audio en partes (ffmpeg).
 
+### 20/11/2026: Memoria de conversación
+
+- **Problema visto en una prueba real:** `/copy` preguntó "¿a qué tipo de cliente ayudan?", la respuesta
+  ("marketing digital") llegó suelta, fue a la skill `general` y la respuesta no tuvo sentido; un "Jajaja"
+  posterior fue respondido sin contexto.
+- **Solución:** memoria por número (`app/memoria.py`, en RAM, 30 min, últimos 10 mensajes). Sin comando y con una
+  conversación en curso, se sigue con la misma skill y se le pasa el historial a la IA (OpenAI y Gemini).
+  Un comando empieza un tema nuevo; `/nuevo` borra la memoria. El resumen de un audio queda en la memoria.
+- **Prueba real con OpenAI** de la misma charla: "marketing digital" siguió en `copy` y dio 3 títulos; el "Jajaja"
+  se respondió en contexto ("quedaron bastante de plantilla 😅"). 150 tests.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

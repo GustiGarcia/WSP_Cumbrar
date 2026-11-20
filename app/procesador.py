@@ -21,6 +21,7 @@ from app.config import Configuracion
 from app.ia.base import ErrorCuotaIA, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
+from app.memoria import MemoriaConversaciones
 from app.enrutador import elegir_skill
 from app.skills import cargar_skills
 from app.whatsapp_client import enviar_texto
@@ -50,21 +51,39 @@ def generar_respuesta_eco(texto: str) -> str:
     return texto
 
 
-async def generar_respuesta_ia(texto: str, config: Configuracion) -> str:
-    """Elige la skill, le pasa la consulta a la IA y formatea la respuesta."""
+@lru_cache
+def obtener_memoria(minutos: float, maximo_mensajes: int) -> MemoriaConversaciones:
+    """Una sola memoria para todo el bot (se crea la primera vez y se reutiliza)."""
+    return MemoriaConversaciones(minutos=minutos, maximo_mensajes=maximo_mensajes)
+
+
+def memoria_de(config: Configuracion) -> MemoriaConversaciones:
+    return obtener_memoria(config.memoria_minutos, config.memoria_max_mensajes)
+
+
+async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = "") -> str:
+    """Elige la skill, le pasa la consulta (y la conversación anterior) a la IA y formatea la respuesta."""
     proveedor = obtener_proveedor(config)
     skills = cargar_skills(config.carpeta_skills)  # se leen en cada consulta: cambios sin reiniciar
+    memoria = memoria_de(config)
+    conversacion = memoria.obtener(numero)
 
-    eleccion = await elegir_skill(texto, skills, config, proveedor)
+    eleccion = await elegir_skill(texto, skills, config, proveedor,
+                                  skill_activa=conversacion.skill if conversacion else None)
+    if eleccion.como == "nuevo":
+        memoria.olvidar(numero)
     if eleccion.respuesta_directa:
         log.info("Respuesta directa (%s), sin IA", eleccion.como)
         return eleccion.respuesta_directa
 
     skill = eleccion.skill
-    log.info("SKILL: %s (%s)", skill.nombre, eleccion.como)
+    # Solo se usa el historial si seguimos la misma conversación. Un comando es un tema nuevo.
+    historial = conversacion.historial if (conversacion and eleccion.como == "conversación") else []
+    log.info("SKILL: %s (%s) | memoria: %d mensajes", skill.nombre, eleccion.como, len(historial))
 
     inicio = time.perf_counter()
-    respuesta = await proveedor.responder(eleccion.consulta, skill.instrucciones, busqueda_web=skill.busqueda_web)
+    respuesta = await proveedor.responder(eleccion.consulta, skill.instrucciones,
+                                          busqueda_web=skill.busqueda_web, historial=historial)
     segundos = time.perf_counter() - inicio
 
     log.info(
@@ -72,6 +91,8 @@ async def generar_respuesta_ia(texto: str, config: Configuracion) -> str:
         proveedor.nombre, segundos, respuesta.tokens_entrada, respuesta.tokens_salida,
         "sí" if respuesta.busco_en_web else "no", len(respuesta.fuentes),
     )
+    # Guardamos el intercambio (la respuesta "cruda", sin la lista de fuentes, para gastar menos).
+    memoria.guardar(numero, skill.nombre, eleccion.consulta, respuesta.texto)
     return formatear_para_whatsapp(respuesta)
 
 
@@ -95,9 +116,14 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         if mensaje.tipo == "audio" or config.modo_respuesta == "ia":
             try:
                 if mensaje.tipo == "audio":
-                    respuesta = await responder_audio(mensaje, config, lambda: obtener_proveedor(config), avisar)
+                    def recordar(skill: str, pregunta: str, respuesta_ia: str) -> None:
+                        # Después de un audio se puede seguir preguntando sobre esa reunión.
+                        memoria_de(config).guardar(mensaje.numero, skill, pregunta, respuesta_ia)
+
+                    respuesta = await responder_audio(mensaje, config, lambda: obtener_proveedor(config),
+                                                      avisar, recordar)
                 else:
-                    respuesta = await generar_respuesta_ia(mensaje.texto, config)
+                    respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero)
             except ErrorCuotaIA:
                 # Cuota agotada: un error esperable, alcanza con una línea de log.
                 log.error("Cuota de la IA agotada (429). Revisar el plan en https://ai.dev/rate-limit")

@@ -164,3 +164,25 @@ def test_fabrica_crea_openai_y_muestra_su_modelo():
 def test_modo_ia_con_openai_sin_clave_falla_al_cargar():
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
         config(openai_api_key="")
+
+
+def test_el_historial_se_manda_como_conversacion():
+    from app.ia.base import Turno
+    pedidos = []
+    proveedor = proveedor_con_resultados([respuesta_openai("Tres títulos")], pedidos)
+    historial = [Turno("usuario", "mejorame el título"), Turno("asistente", "¿A qué cliente apuntan?")]
+
+    asyncio.run(proveedor.responder("marketing digital", "skill", historial=historial))
+
+    assert pedidos[0]["input"] == [
+        {"role": "user", "content": "mejorame el título"},
+        {"role": "assistant", "content": "¿A qué cliente apuntan?"},
+        {"role": "user", "content": "marketing digital"},
+    ]
+
+
+def test_sin_historial_se_manda_solo_la_pregunta():
+    pedidos = []
+    proveedor = proveedor_con_resultados([respuesta_openai("ok")], pedidos)
+    asyncio.run(proveedor.responder("hola", "skill"))
+    assert pedidos[0]["input"] == "hola"

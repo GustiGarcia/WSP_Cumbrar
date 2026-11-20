@@ -188,7 +188,7 @@ proveedor, la conexión la programamos nosotros. Las herramientas se escriben un
 
 | Etapa | Qué | Por qué en ese orden |
 |---|---|---|
-| 5 | Memoria de conversación + sistema de herramientas | Base de todo lo demás |
+| 5 | ✅ Memoria de conversación (hecha el 20/11) · Sistema de herramientas (pendiente) | Base de todo lo demás |
 | 6 | ✅ Audios de WhatsApp → transcripción y resumen de reunión (hecho el 20/11) | Muy útil y no necesita permisos de Google |
 | 7 | Google Calendar: consultar y crear eventos con confirmación | Necesita la cuenta de servicio y el calendario compartido |
 | 8 | Google Drive: buscar y resumir documentos (solo lectura) | Igual que el calendario |

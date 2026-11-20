@@ -64,8 +64,13 @@ async def responder_audio(
     config: Configuracion,
     proveedor_ia: Callable[[], ProveedorIA],
     avisar: Callable[[str], Awaitable[object]],
+    recordar: Callable[[str, str, str], None] | None = None,
 ) -> str:
-    """Devuelve el texto a enviar. Los errores esperables se responden con un mensaje claro."""
+    """
+    Devuelve el texto a enviar. Los errores esperables se responden con un mensaje claro.
+    recordar(skill, pregunta, respuesta): guarda el resumen en la memoria de la conversación,
+    así después se puede seguir preguntando sobre esa reunión.
+    """
     if config.modo_respuesta != "ia":
         return MENSAJE_SIN_MODO_IA
     if not config.openai_api_key:
@@ -108,6 +113,9 @@ async def responder_audio(
     log.info("SKILL: %s (audio) | IA (%s) respondió en %.1f s | tokens entrada=%d salida=%d",
              skill.nombre, proveedor.nombre, time.perf_counter() - inicio,
              respuesta.tokens_entrada, respuesta.tokens_salida)
+
+    if recordar:
+        recordar(skill.nombre, consulta, respuesta.texto)
 
     texto = formatear_para_whatsapp(respuesta)
     if transcripcion.duracion_segundos:

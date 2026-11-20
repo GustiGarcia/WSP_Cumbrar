@@ -48,6 +48,10 @@ class Configuracion(BaseSettings):
     carpeta_skills: str = "skills"             # un .md por skill (ver app/skills.py)
     skill_por_defecto: str = "general"         # la que se usa si no se elige otra
     skills_automatico: bool = True             # sin comando, la IA elige la skill
+
+    # --- Memoria de conversación (en RAM, por número) ---
+    memoria_minutos: float = 30                # se olvida después de este tiempo sin mensajes
+    memoria_max_mensajes: int = 10             # cuántos mensajes anteriores se le pasan a la IA
     ia_busqueda_web: bool = True               # buscar en Google para tener fuentes reales
 
     # --- Gemini (Google AI Studio) ---

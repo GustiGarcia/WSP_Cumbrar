@@ -12,6 +12,14 @@ from app.ia.base import ErrorCuotaIA, Fuente, RespuestaIA
 from app.meta_parser import MensajeEntrante
 
 
+@pytest.fixture(autouse=True)
+def memoria_limpia():
+    """Cada test arranca sin conversaciones guardadas."""
+    procesador.obtener_memoria.cache_clear()
+    yield
+    procesador.obtener_memoria.cache_clear()
+
+
 @pytest.fixture
 def enviados(monkeypatch):
     """Reemplaza enviar_texto y devuelve la lista de (número, texto) "enviados"."""
@@ -61,7 +69,7 @@ class ProveedorFalso:
         self.falla = falla
         self.recibido = None
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
         if self.falla:
             raise RuntimeError("la IA no responde")
         self.recibido = (pregunta, instrucciones)
@@ -115,7 +123,7 @@ def test_cuota_agotada_avisa_al_usuario_con_un_mensaje_claro(config_ia, enviados
     class ProveedorSinCuota:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones, busqueda_web=True):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
             raise ErrorCuotaIA("429")
 
     monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorSinCuota())
@@ -134,3 +142,78 @@ def test_ayuda_responde_sin_usar_la_ia(config_ia, enviados, monkeypatch):
 
     assert falso.recibido is None
     assert "/general" in enviados[0][1]
+
+
+# ---------- Memoria de conversación ----------
+
+class ProveedorConMemoria:
+    """Contesta según la pregunta y anota el historial que recibe."""
+    nombre = "falso"
+
+    def __init__(self):
+        self.llamadas = []
+
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        self.llamadas.append({"pregunta": pregunta, "instrucciones": instrucciones,
+                              "historial": [(t.rol, t.texto) for t in (historial or [])]})
+        if "título" in pregunta:
+            return RespuestaIA(texto="¿A qué tipo de cliente apuntan?", pidio_busqueda=False, busco_en_web=False)
+        return RespuestaIA(texto="Tres títulos nuevos", pidio_busqueda=False, busco_en_web=False)
+
+
+@pytest.fixture
+def config_dos_skills(config, tmp_path):
+    carpeta = tmp_path / "skills"
+    carpeta.mkdir()
+    (carpeta / "general.md").write_text(
+        "---\nnombre: general\ndescripcion: todo\n---\nReglas general", encoding="utf-8")
+    (carpeta / "copy.md").write_text(
+        "---\nnombre: copy\ndescripcion: textos\nbusqueda_web: no\n---\nReglas copy", encoding="utf-8")
+    return config.model_copy(update={
+        "modo_respuesta": "ia", "gemini_api_key": "clave", "carpeta_skills": str(carpeta),
+        "skills_automatico": False,
+    })
+
+
+def enviar(texto, config):
+    m = MensajeEntrante(id="w-" + texto[:10], numero="5491112345678", nombre="P", texto=texto)
+    asyncio.run(procesador.procesar_mensaje(m, config))
+
+
+def test_caso_de_la_captura_la_respuesta_sigue_en_la_misma_skill(config_dos_skills, enviados, monkeypatch):
+    falso = ProveedorConMemoria()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    enviar("/copy mejorame este título: Soluciones integrales", config_dos_skills)
+    enviar("marketing digital", config_dos_skills)
+
+    segunda = falso.llamadas[1]
+    assert segunda["instrucciones"] == "Reglas copy"                      # siguió con copy, no fue a general
+    assert segunda["historial"] == [
+        ("usuario", "mejorame este título: Soluciones integrales"),
+        ("asistente", "¿A qué tipo de cliente apuntan?"),
+    ]
+    assert enviados[-1][1] == "Tres títulos nuevos"
+
+
+def test_nuevo_borra_la_memoria(config_dos_skills, enviados, monkeypatch):
+    falso = ProveedorConMemoria()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    enviar("/copy mejorame este título", config_dos_skills)
+    enviar("/nuevo", config_dos_skills)
+    enviar("marketing digital", config_dos_skills)
+
+    assert "empezamos de cero" in enviados[1][1]
+    ultima = falso.llamadas[-1]
+    assert ultima["instrucciones"] == "Reglas general" and ultima["historial"] == []
+
+
+def test_un_comando_nuevo_no_arrastra_la_conversacion_anterior(config_dos_skills, enviados, monkeypatch):
+    falso = ProveedorConMemoria()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    enviar("/copy mejorame este título", config_dos_skills)
+    enviar("/general otra cosa", config_dos_skills)
+
+    assert falso.llamadas[-1]["historial"] == []

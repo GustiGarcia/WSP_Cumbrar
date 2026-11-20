@@ -272,12 +272,29 @@ campo `origen:` de cada archivo.
 
 1. `/ayuda` → lista de comandos, sin usar la IA.
 2. `/comando consulta` → esa skill (por ejemplo `/perfil Acomat Mendoza`).
-3. Sin comando y con `SKILLS_AUTOMATICO=true` → la IA elige la skill con una consulta corta, sin búsqueda web.
-4. Si no se puede elegir → `SKILL_POR_DEFECTO` (`general`).
+3. `/nuevo` → borra la memoria de la conversación.
+4. Sin comando y con una conversación en curso → sigue con la **misma skill** (ver "Memoria de conversación").
+5. Sin comando y sin conversación, con `SKILLS_AUTOMATICO=true` → la IA elige la skill con una consulta corta,
+   sin búsqueda web.
+6. Si no se puede elegir → `SKILL_POR_DEFECTO` (`general`).
 
 **Agregar una skill:** crear otro `.md` en `skills/` con su encabezado. No hay que tocar código ni reiniciar:
 las skills se leen en cada mensaje (en Docker, la carpeta está montada). El log de arranque muestra las skills
 cargadas: `Skills: /competencia, /contenido, /copy, /general, /perfil, /plan, /reunion | ...`.
+
+### Memoria de conversación
+
+El bot recuerda los últimos mensajes de cada persona (`app/memoria.py`), así una conversación puede tener
+varias idas y vueltas:
+
+- **Si el bot pregunta algo y respondés sin comando**, la respuesta va a **la misma skill**, con lo que se habló
+  antes. Ejemplo: `/copy mejorame este título…` → *"¿A qué cliente apuntan?"* → `marketing digital` → 3 títulos.
+- **Un comando** (`/perfil …`, `/reunion …`) empieza un tema nuevo, sin arrastrar lo anterior.
+- **`/nuevo`** borra la memoria y empieza de cero.
+- **Después de resumir un audio** se puede preguntar sobre esa reunión (*"¿qué tareas le quedaron a Martín?"*).
+- Se guarda **solo en memoria (RAM)**: se olvida a los `MEMORIA_MINUTOS` (30) sin mensajes, con `/nuevo`
+  o al reiniciar el bot. Se le pasan a la IA los últimos `MEMORIA_MAX_MENSAJES` (10).
+- En los logs: `SKILL: copy (conversación) | memoria: 2 mensajes`.
 
 ### Audios de reuniones
 
@@ -417,7 +434,7 @@ intento funciona.
 - **Google Sheets (pendiente):** el filtro no depende de dónde sale la lista. Para usar una planilla hay que
   escribir una clase `FuenteGoogleSheets` con el método `obtener_numeros()` (con caché de unos minutos para no
   consultar la planilla en cada mensaje) y elegirla en `obtener_filtro()` de `app/procesador.py`.
-- **Sin memoria de conversación:** cada mensaje se responde por separado (la IA no recuerda el mensaje anterior).
+- **Memoria solo en RAM:** si se reinicia el bot, se olvidan las conversaciones en curso.
 - **Texto y audio:** imágenes, videos y documentos que no son audio se ignoran por ahora.
 - **Segundo plano:** `BackgroundTasks` corre dentro del mismo proceso. Alcanza para este volumen; si el servidor
   se apaga a mitad de una tarea, ese mensaje no se responde.

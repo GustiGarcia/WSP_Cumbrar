@@ -160,7 +160,7 @@ class ProveedorFalso:
     def __init__(self):
         self.recibido = None
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
         self.recibido = (pregunta, busqueda_web)
         return RespuestaIA(texto="*Resumen de reunión*", pidio_busqueda=busqueda_web, busco_en_web=False)
 

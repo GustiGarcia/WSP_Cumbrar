@@ -3,10 +3,13 @@ Enrutador de skills: decide qué skill usar para cada mensaje.
 
 Orden de decisión:
     1. /ayuda               -> lista de skills (responde sin usar la IA)
-    2. /comando consulta    -> la skill de ese comando (por ejemplo "/perfil Acomat")
-    3. Sin comando          -> si SKILLS_AUTOMATICO=true, la IA elige la skill
+    2. /nuevo               -> borra la memoria de la conversación
+    3. /comando consulta    -> la skill de ese comando (por ejemplo "/perfil Acomat"): tema nuevo
+    4. Sin comando y con una conversación en curso -> sigue con la MISMA skill
+       (así, si el bot preguntó algo, la respuesta llega a la skill que preguntó)
+    5. Sin comando y sin conversación -> si SKILLS_AUTOMATICO=true, la IA elige la skill
                                con una consulta corta y barata (sin búsqueda web)
-    4. Si no se pudo elegir -> la skill por defecto (SKILL_POR_DEFECTO)
+    6. Si no se pudo elegir -> la skill por defecto (SKILL_POR_DEFECTO)
 """
 import logging
 from dataclasses import dataclass
@@ -18,13 +21,15 @@ from app.skills import Skill
 log = logging.getLogger(__name__)
 
 COMANDOS_AYUDA = {"/ayuda", "/help", "/start"}
+COMANDOS_NUEVO = {"/nuevo", "/reset", "/borrar"}
+MENSAJE_NUEVO = "🧹 Listo, empezamos de cero. ¿En qué te ayudo? (/ayuda para ver los comandos)"
 
 
 @dataclass
 class Eleccion:
     skill: Skill | None                  # None cuando se responde directo (por ejemplo /ayuda)
     consulta: str                        # el texto que se le pasa a la IA (sin el comando)
-    como: str                            # "comando", "automático" o "por defecto" (para los logs)
+    como: str                            # "comando", "conversación", "automático", "por defecto"...
     respuesta_directa: str | None = None
 
 
@@ -32,7 +37,12 @@ def texto_ayuda(skills: dict[str, Skill]) -> str:
     lineas = ["*Comandos disponibles:*"]
     for skill in skills.values():
         lineas.append(f"{skill.comando} — {skill.descripcion}")
-    lineas += ["", "También podés escribir sin comando y elijo la skill automáticamente."]
+    lineas += [
+        "/nuevo — Empezar una conversación nueva (olvida lo anterior)",
+        "",
+        "También podés escribir sin comando y elijo la skill automáticamente. "
+        "Si te hago una pregunta, contestame sin comando y sigo con el mismo tema.",
+    ]
     return "\n".join(lineas)
 
 
@@ -47,6 +57,9 @@ def buscar_por_comando(texto: str, skills: dict[str, Skill]) -> Eleccion | None:
 
     if comando in COMANDOS_AYUDA:
         return Eleccion(None, "", "ayuda", texto_ayuda(skills))
+
+    if comando in COMANDOS_NUEVO:
+        return Eleccion(None, "", "nuevo", MENSAJE_NUEVO)
 
     for skill in skills.values():
         if skill.comando == comando:
@@ -81,10 +94,15 @@ async def elegir_automatico(texto: str, skills: dict[str, Skill], por_defecto: s
 
 
 async def elegir_skill(texto: str, skills: dict[str, Skill], config: Configuracion,
-                       proveedor: ProveedorIA) -> Eleccion:
+                       proveedor: ProveedorIA, skill_activa: str | None = None) -> Eleccion:
+    """skill_activa: la skill de la conversación en curso (memoria), si hay una."""
     por_comando = buscar_por_comando(texto, skills)
     if por_comando:
         return por_comando
+
+    # Conversación en curso: seguimos con la misma skill (no se vuelve a elegir).
+    if skill_activa in skills:
+        return Eleccion(skills[skill_activa], texto, "conversación")
 
     defecto = skills.get(config.skill_por_defecto) or next(iter(skills.values()))
 

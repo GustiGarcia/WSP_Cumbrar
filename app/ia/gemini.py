@@ -15,11 +15,25 @@ import logging
 from google import genai
 from google.genai import errors, types
 
-from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA, Turno
 
 log = logging.getLogger(__name__)
 
 CODIGO_CUOTA_AGOTADA = 429
+
+
+def armar_entrada(pregunta: str, historial: list[Turno] | None):
+    """
+    Sin historial: la pregunta sola. Con historial: la conversación como lista de
+    "contents" de Gemini (role "user" / "model") y al final la pregunta nueva.
+    """
+    if not historial:
+        return pregunta
+    contenidos = [
+        types.Content(role="user" if t.rol == "usuario" else "model", parts=[types.Part(text=t.texto)])
+        for t in historial
+    ]
+    return contenidos + [types.Content(role="user", parts=[types.Part(text=pregunta)])]
 
 
 def extraer_fuentes(respuesta) -> list[Fuente]:
@@ -57,7 +71,7 @@ class ProveedorGemini:
         self.busqueda_web = busqueda_web
         self._cliente = genai.Client(api_key=api_key)
 
-    async def _consultar(self, pregunta: str, instrucciones: str, con_busqueda: bool):
+    async def _consultar(self, entrada, instrucciones: str, con_busqueda: bool):
         """Hace UNA consulta a Gemini, con o sin la herramienta de búsqueda en Google."""
         configuracion = types.GenerateContentConfig(
             system_instruction=instrucciones,  # la "skill"
@@ -65,10 +79,12 @@ class ProveedorGemini:
         )
         # .aio = versión asíncrona: no bloquea el servidor mientras espera a Gemini.
         return await self._cliente.aio.models.generate_content(
-            model=self.modelo, contents=pregunta, config=configuracion,
+            model=self.modelo, contents=entrada, config=configuracion,
         )
 
-    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True) -> RespuestaIA:
+    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
+                        historial: list[Turno] | None = None) -> RespuestaIA:
+        entrada = armar_entrada(pregunta, historial)  # la pregunta con la conversación anterior
         # Busca solo si la skill lo pide (busqueda_web) Y está activado en el .env (self.busqueda_web).
         pidio_busqueda = busqueda_web
         con_busqueda = pidio_busqueda and self.busqueda_web
@@ -76,7 +92,7 @@ class ProveedorGemini:
             instrucciones += AVISO_SIN_BUSQUEDA  # necesitaba buscar y no puede: que no invente fuentes
 
         try:
-            respuesta = await self._consultar(pregunta, instrucciones, con_busqueda)
+            respuesta = await self._consultar(entrada, instrucciones, con_busqueda)
         except Exception as error:
             if not es_cuota_agotada(error):
                 raise
@@ -87,7 +103,7 @@ class ProveedorGemini:
             log.warning("Cuota de búsqueda web agotada (429): respondo sin búsqueda, marcado como sin verificar")
             con_busqueda = False
             try:
-                respuesta = await self._consultar(pregunta, instrucciones + AVISO_SIN_BUSQUEDA, False)
+                respuesta = await self._consultar(entrada, instrucciones + AVISO_SIN_BUSQUEDA, False)
             except Exception as error_sin_busqueda:
                 if es_cuota_agotada(error_sin_busqueda):
                     raise ErrorCuotaIA(str(error_sin_busqueda)) from error_sin_busqueda

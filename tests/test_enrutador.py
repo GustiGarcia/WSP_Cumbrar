@@ -22,7 +22,7 @@ class ProveedorQueElige:
     def __init__(self, respuesta="reunion", error=None):
         self.respuesta, self.error, self.llamadas = respuesta, error, []
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
         self.llamadas.append({"pregunta": pregunta, "busqueda_web": busqueda_web})
         if self.error:
             raise self.error
@@ -108,3 +108,26 @@ def test_si_falla_la_eleccion_usa_la_por_defecto():
 def test_sin_cuota_se_propaga_el_error():
     with pytest.raises(ErrorCuotaIA):
         elegir("hola", ProveedorQueElige(error=ErrorCuotaIA("429")))
+
+
+# ---------- Memoria: conversación en curso ----------
+
+def elegir_con_activa(texto, proveedor, activa):
+    return asyncio.run(elegir_skill(texto, SKILLS, config(), proveedor, skill_activa=activa))
+
+
+def test_con_conversacion_en_curso_sigue_la_misma_skill_sin_consultar_a_la_ia():
+    proveedor = ProveedorQueElige(respuesta="general")
+    e = elegir_con_activa("marketing digital", proveedor, activa="perfil")
+    assert e.skill.nombre == "perfil" and e.como == "conversación"
+    assert proveedor.llamadas == []
+
+
+def test_un_comando_cambia_de_tema_aunque_haya_conversacion():
+    e = elegir_con_activa("/reunion notas...", ProveedorQueElige(), activa="perfil")
+    assert e.skill.nombre == "reunion" and e.como == "comando"
+
+
+def test_nuevo_borra_la_conversacion():
+    e = elegir_con_activa("/nuevo", ProveedorQueElige(), activa="perfil")
+    assert e.como == "nuevo" and e.skill is None and "empezamos de cero" in e.respuesta_directa

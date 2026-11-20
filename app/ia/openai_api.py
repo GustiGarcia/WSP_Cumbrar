@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import openai
 from openai import AsyncOpenAI
 
-from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA, Turno
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +31,17 @@ def limpiar_url(url: str) -> str:
     partes = urlsplit(url)
     parametros = [(k, v) for k, v in parse_qsl(partes.query) if not k.startswith("utm_")]
     return urlunsplit(partes._replace(query=urlencode(parametros)))
+
+
+def armar_entrada(pregunta: str, historial: list[Turno] | None):
+    """
+    Sin historial: la pregunta sola. Con historial: la lista de mensajes de la conversación
+    (formato de la Responses API: role "user" / "assistant") y al final la pregunta nueva.
+    """
+    if not historial:
+        return pregunta
+    mensajes = [{"role": "user" if t.rol == "usuario" else "assistant", "content": t.texto} for t in historial]
+    return mensajes + [{"role": "user", "content": pregunta}]
 
 
 def extraer_fuentes(respuesta) -> list[Fuente]:
@@ -65,16 +76,18 @@ class ProveedorOpenAI:
         self.busqueda_web = busqueda_web
         self._cliente = AsyncOpenAI(api_key=api_key)
 
-    async def _consultar(self, pregunta: str, instrucciones: str, con_busqueda: bool):
+    async def _consultar(self, entrada, instrucciones: str, con_busqueda: bool):
         """Hace UNA consulta, con o sin la herramienta de búsqueda web."""
         return await self._cliente.responses.create(
             model=self.modelo,
             instructions=instrucciones,  # la "skill"
-            input=pregunta,
+            input=entrada,
             tools=[HERRAMIENTA_BUSQUEDA] if con_busqueda else [],
         )
 
-    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True) -> RespuestaIA:
+    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
+                        historial: list[Turno] | None = None) -> RespuestaIA:
+        entrada = armar_entrada(pregunta, historial)  # la pregunta con la conversación anterior
         # Busca solo si la skill lo pide (busqueda_web) Y está activado en el .env (self.busqueda_web).
         pidio_busqueda = busqueda_web
         con_busqueda = pidio_busqueda and self.busqueda_web
@@ -82,7 +95,7 @@ class ProveedorOpenAI:
             instrucciones += AVISO_SIN_BUSQUEDA  # necesitaba buscar y no puede: que no invente fuentes
 
         try:
-            respuesta = await self._consultar(pregunta, instrucciones, con_busqueda)
+            respuesta = await self._consultar(entrada, instrucciones, con_busqueda)
         except openai.RateLimitError as error:
             # 429: sin saldo ("insufficient_quota") o demasiadas consultas por minuto
             raise ErrorCuotaIA(str(error)) from error
@@ -93,7 +106,7 @@ class ProveedorOpenAI:
             log.warning("OpenAI rechazó la búsqueda web (%s): respondo sin búsqueda", error.message)
             con_busqueda = False
             try:
-                respuesta = await self._consultar(pregunta, instrucciones + AVISO_SIN_BUSQUEDA, False)
+                respuesta = await self._consultar(entrada, instrucciones + AVISO_SIN_BUSQUEDA, False)
             except openai.RateLimitError as error_cuota:
                 raise ErrorCuotaIA(str(error_cuota)) from error_cuota
 
