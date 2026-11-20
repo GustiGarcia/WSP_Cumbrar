@@ -279,6 +279,28 @@ campo `origen:` de cada archivo.
 las skills se leen en cada mensaje (en Docker, la carpeta está montada). El log de arranque muestra las skills
 cargadas: `Skills: /competencia, /contenido, /copy, /general, /perfil, /plan, /reunion | ...`.
 
+### Audios de reuniones
+
+Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, OGG, WAV…) con una reunión grabada:
+
+1. El bot responde enseguida: *"🎙️ Recibí el audio. Lo estoy transcribiendo y resumiendo…"*.
+2. Descarga el audio de Meta (`descargar_media` en `app/whatsapp_client.py`).
+3. Lo transcribe con OpenAI (`app/ia/transcripcion.py`) **separando quién habló** (Hablante A, B…).
+4. Le pasa la transcripción a la skill `reunion` y manda el resumen: participantes, temas, decisiones,
+   tareas con responsable y fecha, y próximos pasos.
+
+| Detalle | |
+|---|---|
+| Tamaño máximo | 25 MB (límite de OpenAI). Una nota de voz de 1 hora suele entrar |
+| Tiempo | Prueba real: audio de 15 s → resumen en ~15 s. Una reunión larga puede tardar unos minutos |
+| Modelos | `TRANSCRIPCION_MODELO=gpt-4o-transcribe-diarize` (separa hablantes, baja anunciada el 26/02/2027) y respaldo automático `gpt-transcribe` (sin hablantes) |
+| Formatos no soportados | AMR y AAC sin contenedor: el bot pide mandarlo como nota de voz o MP3/M4A/OGG |
+| Privacidad | El audio **no se guarda**: se procesa en memoria. Avisar a los participantes antes de grabar |
+| Requisito | `OPENAI_API_KEY` (aunque las respuestas usen Gemini) y `MODO_RESPUESTA=ia` |
+
+Con `AUDIO_ENVIAR_TRANSCRIPCION=true`, además del resumen manda la transcripción completa (en varios mensajes
+si es larga).
+
 ### Fuentes reales
 
 Con `IA_BUSQUEDA_WEB=true`, Gemini usa la herramienta **Google Search** antes de responder ("grounding").
@@ -396,7 +418,7 @@ intento funciona.
   escribir una clase `FuenteGoogleSheets` con el método `obtener_numeros()` (con caché de unos minutos para no
   consultar la planilla en cada mensaje) y elegirla en `obtener_filtro()` de `app/procesador.py`.
 - **Sin memoria de conversación:** cada mensaje se responde por separado (la IA no recuerda el mensaje anterior).
-- **Solo texto:** audios, imágenes y documentos se ignoran por ahora.
+- **Texto y audio:** imágenes, videos y documentos que no son audio se ignoran por ahora.
 - **Segundo plano:** `BackgroundTasks` corre dentro del mismo proceso. Alcanza para este volumen; si el servidor
   se apaga a mitad de una tarea, ese mensaje no se responde.
 

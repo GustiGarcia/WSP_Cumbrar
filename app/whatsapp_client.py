@@ -142,3 +142,50 @@ async def enviar_texto(
             formatos_que_funcionaron[numero] = destino_ok
 
     return True
+
+
+# ---------- Descarga de archivos (audios) ----------
+
+TIMEOUT_DESCARGA = 120  # segundos: un audio largo puede tardar en bajar
+
+
+class ErrorDescarga(Exception):
+    """No se pudo descargar un archivo de Meta (o es más grande de lo permitido)."""
+
+    def __init__(self, mensaje: str, muy_grande: bool = False):
+        super().__init__(mensaje)
+        self.muy_grande = muy_grande
+
+
+async def descargar_media(config: Configuracion, media_id: str, tamanio_maximo: int) -> tuple[bytes, str]:
+    """
+    Descarga un archivo que mandó un usuario (por ejemplo una nota de voz).
+
+    Son dos pasos (así funciona la API de Meta):
+      1. GET /{media_id}  -> devuelve la URL temporal del archivo, su tipo y su tamaño
+      2. GET <url>        -> devuelve el archivo (también con el token en la cabecera)
+
+    Devuelve (contenido, tipo_mime).
+    """
+    cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
+    url_info = f"https://graph.facebook.com/{config.graph_api_version}/{media_id}"
+
+    async with httpx.AsyncClient(timeout=TIMEOUT_DESCARGA, follow_redirects=True) as cliente:
+        respuesta = await cliente.get(url_info, headers=cabeceras)
+        if not respuesta.is_success:
+            error = _leer_error(respuesta)
+            raise ErrorDescarga(f"Meta no dio la URL del archivo: HTTP {respuesta.status_code} {error.get('message')}")
+
+        info = respuesta.json()
+        tamanio = int(info.get("file_size") or 0)
+        if tamanio > tamanio_maximo:
+            raise ErrorDescarga(f"Archivo de {tamanio} bytes (máximo {tamanio_maximo})", muy_grande=True)
+
+        archivo = await cliente.get(info["url"], headers=cabeceras)
+        if not archivo.is_success:
+            raise ErrorDescarga(f"No se pudo bajar el archivo: HTTP {archivo.status_code}")
+        if len(archivo.content) > tamanio_maximo:
+            raise ErrorDescarga(f"Archivo de {len(archivo.content)} bytes (máximo {tamanio_maximo})", muy_grande=True)
+
+    log.info("Audio descargado: %.1f MB (%s)", len(archivo.content) / 1_000_000, info.get("mime_type", "?"))
+    return archivo.content, info.get("mime_type", "")

@@ -58,6 +58,12 @@ class Configuracion(BaseSettings):
     openai_api_key: str = ""
     openai_modelo: str = "gpt-6-luna"
 
+    # --- Audios (transcripción con OpenAI; requiere OPENAI_API_KEY) ---
+    transcripcion_modelo: str = "gpt-4o-transcribe-diarize"   # separa quién habló
+    transcripcion_modelo_respaldo: str = "gpt-transcribe"     # si el principal falla o se da de baja
+    skill_audio: str = "reunion"                              # skill que resume los audios
+    audio_enviar_transcripcion: bool = False                  # true = manda también la transcripción
+
     # --- Varios ---
     log_level: str = "INFO"
 

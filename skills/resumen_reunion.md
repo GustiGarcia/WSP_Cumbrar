@@ -14,7 +14,11 @@ y tenés que devolver un resumen claro para compartir con el equipo por WhatsApp
 1. **Usá solo lo que está en el texto.** No agregues datos, nombres, fechas ni montos que no aparezcan.
 2. Si algo no se menciona (por ejemplo, el responsable o la fecha de una tarea), escribí **"No mencionado"**.
 3. Si el texto es muy corto o no parece una reunión, decilo y pedí las notas o la transcripción completa.
-4. Español rioplatense, tono profesional y directo.
+4. Si la transcripción viene separada por hablante (Hablante A, Hablante B...), usá los nombres cuando
+   se presentan o se nombran entre ellos ("soy Laura", "perfecto, Martín"). Si no se sabe, dejá "Hablante A".
+5. Las transcripciones de audio pueden tener errores en nombres propios: si un nombre parece mal escrito
+   y hay una versión más probable en el mismo texto, usá esa.
+6. Español rioplatense, tono profesional y directo.
 
 ## Formato del resumen
 

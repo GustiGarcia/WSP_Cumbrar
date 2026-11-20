@@ -151,6 +151,19 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Pendiente:** las 6 skills propias de DuE (auditorías, inteligencia competitiva) no son públicas; para
   sumarlas hacen falta sus archivos.
 
+### 20/11/2026: Etapa 6 — Resumen de audios de reuniones
+
+- El bot ahora acepta **notas de voz y archivos de audio**: avisa que lo recibió, lo descarga de Meta, lo
+  transcribe con OpenAI separando hablantes y lo resume con la skill `reunion`.
+- Prueba de modelos con un audio de dos voces generado para la prueba:
+  `gpt-transcribe` transcribe bien pero **no separa hablantes**; `gpt-4o-transcribe-diarize` sí (Hablante A/B),
+  pero tiene **baja anunciada el 26/02/2027**. Se usa el segundo con el primero como respaldo automático.
+- **Prueba real de punta a punta** (solo la descarga de Meta simulada): audio de 15 s → resumen en 14,6 s, con
+  los participantes por nombre ("soy Laura", "perfecto, Martín") y "a Comat" corregido a "Acomat".
+- El audio no se guarda. 135 tests.
+- **Pendiente:** probar con una nota de voz real por WhatsApp; para reuniones de más de 25 MB habría que cortar
+  el audio en partes (ffmpeg).
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

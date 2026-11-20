@@ -24,22 +24,38 @@ from dataclasses import dataclass
 log = logging.getLogger(__name__)
 
 
+# Archivos que se tratan como audio aunque lleguen como "documento" (por ejemplo una grabación .m4a).
+EXTENSIONES_AUDIO = (".mp3", ".m4a", ".mp4", ".ogg", ".opus", ".wav", ".webm", ".flac", ".mpga", ".mpeg")
+
+
 @dataclass
 class MensajeEntrante:
-    """Un mensaje de texto recibido, solo con los datos que necesitamos."""
+    """Un mensaje recibido (texto o audio), solo con los datos que necesitamos."""
 
     id: str      # identificador único de Meta (wamid...). Sirve para detectar duplicados
     numero: str  # número del remitente tal como lo manda Meta (ej: 5491112345678)
     nombre: str  # nombre de perfil de WhatsApp (puede venir vacío)
-    texto: str   # contenido del mensaje
+    texto: str   # contenido del mensaje ("" en los audios)
+    tipo: str = "texto"          # "texto" o "audio"
+    media_id: str = ""           # en los audios: id del archivo para descargarlo de Meta
+    mime: str = ""               # en los audios: tipo de archivo (ej: "audio/ogg; codecs=opus")
+    nombre_archivo: str = ""     # en los audios enviados como documento: nombre del archivo
+
+
+def es_documento_de_audio(documento: dict) -> bool:
+    """Un documento cuenta como audio si su tipo es audio/... o su extensión es de audio."""
+    mime = documento.get("mime_type", "").lower()
+    nombre = documento.get("filename", "").lower()
+    return mime.startswith("audio/") or nombre.endswith(EXTENSIONES_AUDIO)
 
 
 def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
     """
-    Recorre el JSON de Meta y devuelve solo los mensajes de texto.
+    Recorre el JSON de Meta y devuelve los mensajes de texto y de audio.
 
     - Ignora las notificaciones de estado (statuses).
-    - Ignora mensajes que no son texto (audio, imagen, etc.) y deja un log.
+    - Audios: notas de voz y archivos de audio enviados como documento.
+    - Ignora el resto (imágenes, videos, otros documentos) y deja un log.
     - Si el JSON no tiene la forma esperada, devuelve una lista vacía (no explota).
     """
     mensajes: list[MensajeEntrante] = []
@@ -75,15 +91,44 @@ def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
                 tipo = msg.get("type")
                 remitente = msg.get("from", "")
 
+                if not msg.get("id") or not remitente:
+                    log.warning("Mensaje incompleto, se ignora: %s", msg)
+                    continue
+
+                # Audio: nota de voz, o archivo de audio enviado como documento
+                datos_audio = None
+                if tipo == "audio":
+                    datos_audio = msg.get("audio", {})
+                elif tipo == "document" and es_documento_de_audio(msg.get("document", {})):
+                    datos_audio = msg.get("document", {})
+
+                if datos_audio is not None:
+                    if not datos_audio.get("id"):
+                        log.warning("Audio sin id de archivo, se ignora: %s", msg)
+                        continue
+                    mensajes.append(
+                        MensajeEntrante(
+                            id=msg["id"],
+                            numero=remitente,
+                            nombre=nombres.get(remitente, ""),
+                            texto="",
+                            tipo="audio",
+                            media_id=datos_audio["id"],
+                            mime=datos_audio.get("mime_type", ""),
+                            nombre_archivo=datos_audio.get("filename", ""),
+                        )
+                    )
+                    continue
+
                 if tipo != "text":
                     log.info(
-                        "Mensaje de tipo '%s' de %s ignorado (por ahora solo texto)",
+                        "Mensaje de tipo '%s' de %s ignorado (por ahora solo texto y audio)",
                         tipo, remitente,
                     )
                     continue
 
                 texto = msg.get("text", {}).get("body", "").strip()
-                if not msg.get("id") or not remitente or not texto:
+                if not texto:
                     log.warning("Mensaje de texto incompleto, se ignora: %s", msg)
                     continue
 

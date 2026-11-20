@@ -7,6 +7,7 @@ Meta antes de llegar acá, así que esto puede tardar sin problema.
 Flujo:
     1. ¿El número está autorizado?  -> si no, no se responde nada.
     2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
+       Los audios se transcriben y se resumen (ver app/audio.py).
        Con IA, el enrutador elige la skill (comando, automático o por defecto).
     3. Enviar la respuesta por WhatsApp.
 """
@@ -14,6 +15,7 @@ import logging
 import time
 from functools import lru_cache
 
+from app.audio import responder_audio
 from app.autorizados import FiltroAutorizados, FuenteArchivo
 from app.config import Configuracion
 from app.ia.base import ErrorCuotaIA, formatear_para_whatsapp
@@ -83,10 +85,19 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
                      mensaje.numero, mensaje.nombre or "sin nombre")
             return
 
+        formato = filtro.formato_envio(mensaje.numero)
+
+        async def avisar(texto: str) -> None:
+            """Manda un mensaje intermedio (por ejemplo, 'recibí el audio...')."""
+            await enviar_texto(config, mensaje.numero, texto, formato)
+
         # 2) Generar la respuesta
-        if config.modo_respuesta == "ia":
+        if mensaje.tipo == "audio" or config.modo_respuesta == "ia":
             try:
-                respuesta = await generar_respuesta_ia(mensaje.texto, config)
+                if mensaje.tipo == "audio":
+                    respuesta = await responder_audio(mensaje, config, lambda: obtener_proveedor(config), avisar)
+                else:
+                    respuesta = await generar_respuesta_ia(mensaje.texto, config)
             except ErrorCuotaIA:
                 # Cuota agotada: un error esperable, alcanza con una línea de log.
                 log.error("Cuota de la IA agotada (429). Revisar el plan en https://ai.dev/rate-limit")
@@ -100,6 +111,6 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
             respuesta = generar_respuesta_eco(mensaje.texto)
 
         # 3) Enviarla (en el formato del número escrito en la lista, si hay uno)
-        await enviar_texto(config, mensaje.numero, respuesta, filtro.formato_envio(mensaje.numero))
+        await enviar_texto(config, mensaje.numero, respuesta, formato)
     except Exception:
         log.exception("Error inesperado procesando el mensaje %s", mensaje.id)
