@@ -57,19 +57,23 @@ def _leer_error(respuesta: httpx.Response) -> dict:
 
 
 async def _enviar_parte(
-    cliente: httpx.AsyncClient, url: str, cabeceras: dict, variantes: list[str], texto: str
+    cliente: httpx.AsyncClient, url: str, cabeceras: dict, variantes: list[str],
+    contenido: dict, descripcion: str,
 ) -> str | None:
     """
-    Envía UN mensaje. Prueba las variantes del número en orden si Meta
-    responde 131030. Devuelve el número que funcionó, o None si falló.
+    Envía UN mensaje (texto, documento, etc.). Prueba las variantes del número en
+    orden si Meta responde 131030. Devuelve el número que funcionó, o None si falló.
+
+    contenido: la parte que depende del tipo, por ejemplo
+        {"type": "text", "text": {...}}  o  {"type": "document", "document": {...}}
+    descripcion: lo que se muestra en el log.
     """
     for intento, destino in enumerate(variantes, start=1):
         cuerpo = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
             "to": destino,
-            "type": "text",
-            "text": {"preview_url": False, "body": texto},
+            **contenido,
         }
 
         try:
@@ -79,7 +83,7 @@ async def _enviar_parte(
             return None
 
         if respuesta.is_success:
-            log.info("ENVIADO  -> %s | %s", destino, resumir(texto))
+            log.info("ENVIADO  -> %s | %s", destino, descripcion)
             return destino
 
         error = _leer_error(respuesta)
@@ -118,22 +122,15 @@ async def enviar_texto(
     Si Meta responde 131030 (número no permitido), reintenta con las otras
     variantes del número argentino (con o sin 9, con 15). Ver app/telefonos.py.
     """
-    url = (
-        f"https://graph.facebook.com/{config.graph_api_version}"
-        f"/{config.whatsapp_phone_number_id}/messages"
-    )
+    url = _url_mensajes(config)
     # El token va en la cabecera, nunca en la URL ni en los logs.
     cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
-
-    variantes = variantes_para_envio(numero)
-    # Primero el formato que ya funcionó; si no hay, el escrito en la lista de autorizados.
-    conocido = formatos_que_funcionaron.get(numero) or formato_preferido
-    if conocido:
-        variantes = [conocido] + [v for v in variantes if v != conocido]
+    variantes = _variantes_ordenadas(numero, formato_preferido)
 
     async with httpx.AsyncClient(timeout=TIMEOUT_SEGUNDOS) as cliente:
         for parte in dividir_texto(texto, LARGO_MAXIMO):
-            destino_ok = await _enviar_parte(cliente, url, cabeceras, variantes, parte)
+            contenido = {"type": "text", "text": {"preview_url": False, "body": parte}}
+            destino_ok = await _enviar_parte(cliente, url, cabeceras, variantes, contenido, resumir(parte))
             if destino_ok is None:
                 return False
             # Ya sabemos qué formato del número acepta Meta: lo usamos para el resto
@@ -142,6 +139,65 @@ async def enviar_texto(
             formatos_que_funcionaron[numero] = destino_ok
 
     return True
+
+
+def _url_mensajes(config: Configuracion) -> str:
+    return f"https://graph.facebook.com/{config.graph_api_version}/{config.whatsapp_phone_number_id}/messages"
+
+
+def _variantes_ordenadas(numero: str, formato_preferido: str | None) -> list[str]:
+    """Formas de escribir el número; primero la que ya funcionó o la de la lista de autorizados."""
+    variantes = variantes_para_envio(numero)
+    conocido = formatos_que_funcionaron.get(numero) or formato_preferido
+    if conocido:
+        variantes = [conocido] + [v for v in variantes if v != conocido]
+    return variantes
+
+
+# ---------- Envío de archivos (por ejemplo, la transcripción en .txt) ----------
+
+class ErrorSubida(Exception):
+    """No se pudo subir un archivo a Meta."""
+
+
+async def subir_media(config: Configuracion, contenido: bytes, nombre: str, mime: str) -> str:
+    """
+    Sube un archivo a Meta y devuelve su id (paso previo a mandarlo como documento).
+    POST /{phone_number_id}/media  (multipart: el archivo + messaging_product + type)
+    """
+    url = f"https://graph.facebook.com/{config.graph_api_version}/{config.whatsapp_phone_number_id}/media"
+    cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
+    async with httpx.AsyncClient(timeout=TIMEOUT_DESCARGA) as cliente:
+        respuesta = await cliente.post(
+            url, headers=cabeceras,
+            data={"messaging_product": "whatsapp", "type": mime},
+            files={"file": (nombre, contenido, mime)},
+        )
+    if not respuesta.is_success or "id" not in respuesta.json():
+        error = _leer_error(respuesta)
+        raise ErrorSubida(f"No se pudo subir el archivo: HTTP {respuesta.status_code} {error.get('message')}")
+    return respuesta.json()["id"]
+
+
+async def enviar_documento(
+    config: Configuracion, numero: str, contenido: bytes, nombre: str, mime: str,
+    leyenda: str = "", formato_preferido: str | None = None,
+) -> bool:
+    """Sube un archivo y lo manda como documento de WhatsApp. Devuelve True si Meta lo aceptó."""
+    media_id = await subir_media(config, contenido, nombre, mime)
+    documento = {"id": media_id, "filename": nombre}
+    if leyenda:
+        documento["caption"] = leyenda
+
+    cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
+    async with httpx.AsyncClient(timeout=TIMEOUT_SEGUNDOS) as cliente:
+        destino_ok = await _enviar_parte(
+            cliente, _url_mensajes(config), cabeceras, _variantes_ordenadas(numero, formato_preferido),
+            {"type": "document", "document": documento}, f"[documento {nombre}, {len(contenido) // 1000 or 1} KB]",
+        )
+    if destino_ok:
+        formatos_que_funcionaron[numero] = destino_ok
+    return destino_ok is not None
 
 
 # ---------- Descarga de archivos (audios) ----------

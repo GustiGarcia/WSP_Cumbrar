@@ -175,6 +175,17 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Prueba real con OpenAI** de la misma charla: "marketing digital" siguió en `copy` y dio 3 títulos; el "Jajaja"
   se respondió en contexto ("quedaron bastante de plantilla 😅"). 150 tests.
 
+### 20/11/2026: Transcripción en archivo .txt
+
+- Después del resumen de un audio, el bot manda la **transcripción completa en un `.txt`**: fecha, duración y
+  cada intervención con su minuto y hablante (`[00:08] Hablante B: ...`).
+- Nuevo en `app/whatsapp_client.py`: `subir_media` (sube el archivo a Meta) y `enviar_documento` (lo manda como
+  documento, con los mismos reintentos de formato del número que los textos).
+- `AUDIO_TRANSCRIPCION=archivo|mensaje|no` reemplaza a `AUDIO_ENVIAR_TRANSCRIPCION`.
+- Si el archivo no se puede mandar, el bot avisa ("el resumen de arriba está completo").
+- **Prueba real:** transcripción del audio de prueba → `.txt` con tiempos → subida a Meta aceptada (no se envió a
+  nadie). 156 tests.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

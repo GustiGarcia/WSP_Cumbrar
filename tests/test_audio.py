@@ -98,7 +98,9 @@ def test_transcribe_con_hablantes(monkeypatch):
 
     t = asyncio.run(transcribir("k", "modelo-x", b"audio", "ogg"))
 
-    assert t == Transcripcion("Hablante A: Hola\nHablante B: Chau", True, 65.0)
+    assert (t.texto, t.con_hablantes, t.duracion_segundos, t.modelo) == (
+        "Hablante A: Hola\nHablante B: Chau", True, 65.0, "modelo-x")
+    assert t.texto_con_tiempos.startswith("[00:00] Hablante A: Hola")
     assert pedidos[0]["response_format"] == "diarized_json"
     assert pedidos[0]["chunking_strategy"] == "auto"
     assert pedidos[0]["file"] == ("audio.ogg", b"audio")
@@ -176,7 +178,9 @@ def flujo(monkeypatch):
         return b"audio", "audio/ogg"
 
     async def transcribir_falso(api_key, modelo, datos, extension):
-        return Transcripcion("Hablante A: soy Laura\nHablante B: soy Martín", True, 125.0)
+        return Transcripcion("Hablante A: soy Laura\nHablante B: soy Martín", True, 125.0,
+                             texto_con_tiempos="[00:00] Hablante A: soy Laura\n[01:05] Hablante B: soy Martín",
+                             modelo="modelo-x")
 
     monkeypatch.setattr(audio, "descargar_media", descargar)
     monkeypatch.setattr(audio, "transcribir", transcribir_falso)
@@ -188,42 +192,64 @@ def flujo(monkeypatch):
     return avisos, proveedor, avisar
 
 
-def test_audio_avisa_transcribe_y_resume(flujo):
-    avisos, proveedor, avisar = flujo
-    texto = asyncio.run(audio.responder_audio(mensaje_audio(), config(), lambda: proveedor, avisar))
+def responder(flujo, mensaje=None, **cambios):
+    _, proveedor, avisar = flujo
+    return asyncio.run(audio.responder_audio(mensaje or mensaje_audio(), config(**cambios), lambda: proveedor, avisar))
+
+
+def test_audio_avisa_transcribe_resume_y_adjunta_el_txt(flujo):
+    avisos, proveedor, _ = flujo
+    r = responder(flujo)   # por defecto: AUDIO_TRANSCRIPCION=archivo
 
     assert avisos == [audio.MENSAJE_RECIBIDO]
-    assert texto.startswith("🎙️ _Audio de 2 min_")
-    assert "*Resumen de reunión*" in texto
+    assert r.texto.startswith("🎙️ _Audio de 2 min_")
+    assert "*Resumen de reunión*" in r.texto
     pregunta, busqueda_web = proveedor.recibido
     assert "Hablante A: soy Laura" in pregunta and "separada por hablante" in pregunta
+    assert "[00:00]" not in pregunta                  # a la IA va sin tiempos (gasta menos)
     assert busqueda_web is False                      # la skill de reuniones no busca en la web
-    assert "Transcripción:" not in texto             # por defecto no manda la transcripción
+
+    adjunto = r.adjunto
+    assert adjunto.mime == "text/plain" and adjunto.nombre.startswith("transcripcion_") and adjunto.nombre.endswith(".txt")
+    contenido = adjunto.contenido.decode("utf-8-sig")
+    assert "[01:05] Hablante B: soy Martín" in contenido
+    assert "Duración: 2 min" in contenido
 
 
-def test_puede_mandar_tambien_la_transcripcion(flujo):
-    _, proveedor, avisar = flujo
-    texto = asyncio.run(audio.responder_audio(mensaje_audio(), config(audio_enviar_transcripcion=True),
-                                              lambda: proveedor, avisar))
-    assert "*Transcripción:*\nHablante A: soy Laura" in texto
+def test_transcripcion_pegada_en_el_mensaje(flujo):
+    r = responder(flujo, audio_transcripcion="mensaje")
+    assert "*Transcripción:*\n[00:00] Hablante A: soy Laura" in r.texto and r.adjunto is None
+
+
+def test_solo_el_resumen(flujo):
+    r = responder(flujo, audio_transcripcion="no")
+    assert "Transcripción" not in r.texto and r.adjunto is None
 
 
 def test_formato_no_soportado_responde_sin_descargar(flujo):
-    avisos, proveedor, avisar = flujo
-    texto = asyncio.run(audio.responder_audio(mensaje_audio("audio/amr"), config(), lambda: proveedor, avisar))
-    assert texto == audio.MENSAJE_FORMATO and avisos == []
+    avisos = flujo[0]
+    r = responder(flujo, mensaje=mensaje_audio("audio/amr"))
+    assert r.texto == audio.MENSAJE_FORMATO and r.adjunto is None and avisos == []
 
 
 def test_sin_clave_de_openai_avisa(flujo):
-    _, proveedor, avisar = flujo
-    c = config(proveedor_ia="gemini", gemini_api_key="g", openai_api_key="")
-    assert asyncio.run(audio.responder_audio(mensaje_audio(), c, lambda: proveedor, avisar)) == audio.MENSAJE_SIN_OPENAI
+    r = responder(flujo, proveedor_ia="gemini", gemini_api_key="g", openai_api_key="")
+    assert r.texto == audio.MENSAJE_SIN_OPENAI
 
 
 def test_en_modo_eco_no_transcribe(flujo):
-    _, proveedor, avisar = flujo
-    assert asyncio.run(audio.responder_audio(mensaje_audio(), config(modo_respuesta="eco"), lambda: proveedor, avisar)) \
-        == audio.MENSAJE_SIN_MODO_IA
+    assert responder(flujo, modo_respuesta="eco").texto == audio.MENSAJE_SIN_MODO_IA
+
+
+def test_archivo_de_transcripcion_con_encabezado():
+    from datetime import datetime
+    t = Transcripcion("Hola", True, 3720, texto_con_tiempos="[00:00] Hablante A: Hola", modelo="m")
+    adjunto = audio.armar_archivo_transcripcion(t, ahora=datetime(2026, 11, 20, 18, 45))
+    assert adjunto.nombre == "transcripcion_2026-11-20_1845.txt"
+    contenido = adjunto.contenido.decode("utf-8-sig")
+    assert contenido.startswith("Transcripción de reunión\nFecha: 20/11/2026 18:45\nDuración: 1 h 2 min")
+    assert "[00:00] Hablante A: Hola" in contenido
+    assert adjunto.contenido.startswith(b"\xef\xbb\xbf")   # marca UTF-8 para que se vean los acentos
 
 
 def test_si_el_modelo_principal_no_existe_usa_el_de_respaldo(monkeypatch):
@@ -246,3 +272,39 @@ def test_duracion_legible():
     assert audio.duracion_legible(15.4) == "15 s"
     assert audio.duracion_legible(125) == "2 min"
     assert audio.duracion_legible(3720) == "1 h 2 min"
+
+
+# ---------- Transcripción con tiempos ----------
+
+def test_tiempos_al_principio_de_cada_intervencion():
+    from app.ia.transcripcion import formato_tiempo
+    segmentos = [Obj(speaker="A", text="Hola.", start=0.0), Obj(speaker="A", text="Sigo.", start=4.0),
+                 Obj(speaker="B", text="Dale.", start=75.2)]
+    assert unir_por_hablante(segmentos, con_tiempos=True) == "[00:00] Hablante A: Hola. Sigo.\n[01:15] Hablante B: Dale."
+    assert formato_tiempo(3725) == "1:02:05"
+
+
+# ---------- Envío de documentos ----------
+
+def test_sube_el_archivo_y_lo_manda_como_documento(monkeypatch):
+    pedidos = []
+
+    def responder_meta(request):
+        pedidos.append(request)
+        if request.url.path.endswith("/media"):
+            return httpx.Response(200, json={"id": "MEDIA_TXT"})
+        return httpx.Response(200, json={"messages": [{"id": "wamid.DOC"}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(wc.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(responder_meta), **kw))
+    wc.formatos_que_funcionaron.clear()
+
+    ok = asyncio.run(wc.enviar_documento(config(), "5492613469521", b"hola", "transcripcion.txt", "text/plain", "Leyenda"))
+
+    assert ok
+    subida, envio = pedidos
+    assert subida.url.path.endswith("/media") and b"transcripcion.txt" in subida.content
+    cuerpo = json.loads(envio.content)
+    assert cuerpo["type"] == "document"
+    assert cuerpo["document"] == {"id": "MEDIA_TXT", "filename": "transcripcion.txt", "caption": "Leyenda"}
+    assert cuerpo["to"] == "5492613469521"

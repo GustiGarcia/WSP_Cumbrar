@@ -24,13 +24,14 @@ from app.meta_parser import MensajeEntrante
 from app.memoria import MemoriaConversaciones
 from app.enrutador import elegir_skill
 from app.skills import cargar_skills
-from app.whatsapp_client import enviar_texto
+from app.whatsapp_client import enviar_documento, enviar_texto
 
 log = logging.getLogger(__name__)
 
 MENSAJE_ERROR_IA = (
     "No pude procesar tu consulta en este momento. Probá de nuevo en unos minutos."
 )
+MENSAJE_ERROR_ARCHIVO = "No pude adjuntar el archivo de la transcripción. El resumen de arriba está completo."
 MENSAJE_CUOTA_IA = (
     "Se agotó por ahora la cuota de consultas a la IA. "
     "Probá más tarde o avisale al administrador del bot."
@@ -113,6 +114,7 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
             await enviar_texto(config, mensaje.numero, texto, formato)
 
         # 2) Generar la respuesta
+        adjunto = None  # archivo a mandar después del mensaje (por ejemplo, la transcripción en .txt)
         if mensaje.tipo == "audio" or config.modo_respuesta == "ia":
             try:
                 if mensaje.tipo == "audio":
@@ -120,8 +122,9 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
                         # Después de un audio se puede seguir preguntando sobre esa reunión.
                         memoria_de(config).guardar(mensaje.numero, skill, pregunta, respuesta_ia)
 
-                    respuesta = await responder_audio(mensaje, config, lambda: obtener_proveedor(config),
+                    resultado = await responder_audio(mensaje, config, lambda: obtener_proveedor(config),
                                                       avisar, recordar)
+                    respuesta, adjunto = resultado.texto, resultado.adjunto
                 else:
                     respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero)
             except ErrorCuotaIA:
@@ -138,5 +141,14 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
 
         # 3) Enviarla (en el formato del número escrito en la lista, si hay uno)
         await enviar_texto(config, mensaje.numero, respuesta, formato)
+
+        # 4) Si hay un archivo (la transcripción), va después del mensaje
+        if adjunto:
+            try:
+                await enviar_documento(config, mensaje.numero, adjunto.contenido, adjunto.nombre,
+                                       adjunto.mime, adjunto.leyenda, formato)
+            except Exception:
+                log.exception("No se pudo enviar el archivo %s", adjunto.nombre)
+                await enviar_texto(config, mensaje.numero, MENSAJE_ERROR_ARCHIVO, formato)
     except Exception:
         log.exception("Error inesperado procesando el mensaje %s", mensaje.id)

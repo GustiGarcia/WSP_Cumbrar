@@ -1,17 +1,22 @@
 """
-Audios de reuniones: de una nota de voz de WhatsApp a un resumen.
+Audios de reuniones: de una nota de voz de WhatsApp a un resumen (y la transcripción en .txt).
 
 Flujo:
     1. Aviso inmediato: "Recibí el audio, lo estoy procesando..."
     2. Descargar el audio de Meta.
     3. Transcribirlo con OpenAI (con "quién habló" si el modelo lo soporta).
     4. Pasarle la transcripción a la skill de reuniones (SKILL_AUDIO, por defecto "reunion").
-    5. Devolver el resumen (y la transcripción, si AUDIO_ENVIAR_TRANSCRIPCION=true).
+    5. Devolver el resumen y, según AUDIO_TRANSCRIPCION:
+         archivo -> la transcripción completa en un .txt (con quién habló y en qué minuto)
+         mensaje -> la transcripción pegada debajo del resumen
+         no      -> solo el resumen
 
 El audio no se guarda: se procesa en memoria y se descarta.
 """
 import logging
 import time
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Awaitable, Callable
 
 import openai
@@ -36,6 +41,21 @@ MENSAJE_DESCARGA = "No pude descargar el audio de WhatsApp. Probá mandarlo de n
 MENSAJE_VACIO = "No pude entender nada en el audio. ¿Se grabó bien?"
 
 
+@dataclass
+class Adjunto:
+    """Un archivo para mandar por WhatsApp después del mensaje."""
+    nombre: str
+    contenido: bytes
+    mime: str
+    leyenda: str = ""
+
+
+@dataclass
+class RespuestaAudio:
+    texto: str                       # el mensaje (resumen, o un aviso si algo falló)
+    adjunto: Adjunto | None = None   # la transcripción en .txt, si corresponde
+
+
 def duracion_legible(segundos: float) -> str:
     """45 -> '45 s' ; 125 -> '2 min' ; 3720 -> '1 h 2 min'."""
     if segundos < 60:
@@ -44,6 +64,30 @@ def duracion_legible(segundos: float) -> str:
     if minutos < 60:
         return f"{minutos} min"
     return f"{minutos // 60} h {minutos % 60} min"
+
+
+def armar_archivo_transcripcion(transcripcion: Transcripcion, ahora: datetime | None = None) -> Adjunto:
+    """El .txt con la transcripción completa: un encabezado y una línea por intervención."""
+    ahora = ahora or datetime.now()
+    lineas = [
+        "Transcripción de reunión",
+        f"Fecha: {ahora.strftime('%d/%m/%Y %H:%M')}",
+    ]
+    if transcripcion.duracion_segundos:
+        lineas.append(f"Duración: {duracion_legible(transcripcion.duracion_segundos)}")
+    if transcripcion.con_hablantes:
+        lineas.append("Hablantes: identificados como A, B, C... (en el resumen aparecen por nombre si se presentaron)")
+    if transcripcion.modelo:
+        lineas.append(f"Transcripción automática ({transcripcion.modelo}): puede tener errores en nombres propios.")
+    lineas += ["-" * 60, "", transcripcion.texto_con_tiempos or transcripcion.texto, ""]
+
+    return Adjunto(
+        nombre=f"transcripcion_{ahora.strftime('%Y-%m-%d_%H%M')}.txt",
+        # "utf-8-sig" agrega una marca al principio para que el Bloc de notas muestre bien los acentos.
+        contenido="\n".join(lineas).encode("utf-8-sig"),
+        mime="text/plain",
+        leyenda="📄 Transcripción completa",
+    )
 
 
 async def transcribir_con_respaldo(config: Configuracion, audio: bytes, extension: str) -> Transcripcion:
@@ -65,22 +109,23 @@ async def responder_audio(
     proveedor_ia: Callable[[], ProveedorIA],
     avisar: Callable[[str], Awaitable[object]],
     recordar: Callable[[str, str, str], None] | None = None,
-) -> str:
+) -> RespuestaAudio:
     """
-    Devuelve el texto a enviar. Los errores esperables se responden con un mensaje claro.
+    Devuelve el mensaje a enviar y, si corresponde, el .txt de la transcripción.
+    Los errores esperables se responden con un mensaje claro.
     recordar(skill, pregunta, respuesta): guarda el resumen en la memoria de la conversación,
     así después se puede seguir preguntando sobre esa reunión.
     """
     if config.modo_respuesta != "ia":
-        return MENSAJE_SIN_MODO_IA
+        return RespuestaAudio(MENSAJE_SIN_MODO_IA)
     if not config.openai_api_key:
-        return MENSAJE_SIN_OPENAI
+        return RespuestaAudio(MENSAJE_SIN_OPENAI)
 
     try:
         extension = extension_del_audio(mensaje.mime, mensaje.nombre_archivo)
     except FormatoNoSoportado as error:
         log.warning("%s", error)
-        return MENSAJE_FORMATO
+        return RespuestaAudio(MENSAJE_FORMATO)
 
     await avisar(MENSAJE_RECIBIDO)  # el resumen tarda: avisamos que lo recibimos
 
@@ -89,7 +134,7 @@ async def responder_audio(
         audio, _ = await descargar_media(config, mensaje.media_id, TAMANIO_MAXIMO)
     except ErrorDescarga as error:
         log.error("Descarga de audio: %s", error)
-        return MENSAJE_MUY_GRANDE if error.muy_grande else MENSAJE_DESCARGA
+        return RespuestaAudio(MENSAJE_MUY_GRANDE if error.muy_grande else MENSAJE_DESCARGA)
 
     # 2) Transcribir
     inicio = time.perf_counter()
@@ -99,7 +144,7 @@ async def responder_audio(
              time.perf_counter() - inicio, transcripcion.duracion_segundos,
              "sí" if transcripcion.con_hablantes else "no", len(transcripcion.texto))
     if not transcripcion.texto.strip():
-        return MENSAJE_VACIO
+        return RespuestaAudio(MENSAJE_VACIO)
 
     # 3) Resumir con la skill de reuniones
     skills = cargar_skills(config.carpeta_skills)
@@ -120,6 +165,11 @@ async def responder_audio(
     texto = formatear_para_whatsapp(respuesta)
     if transcripcion.duracion_segundos:
         texto = f"🎙️ _Audio de {duracion_legible(transcripcion.duracion_segundos)}_\n\n{texto}"
-    if config.audio_enviar_transcripcion:
-        texto += f"\n\n*Transcripción:*\n{transcripcion.texto}"
-    return texto
+
+    # 4) La transcripción completa, según AUDIO_TRANSCRIPCION
+    if config.audio_transcripcion == "mensaje":
+        texto += f"\n\n*Transcripción:*\n{transcripcion.texto_con_tiempos or transcripcion.texto}"
+        return RespuestaAudio(texto)
+    if config.audio_transcripcion == "archivo":
+        return RespuestaAudio(texto, armar_archivo_transcripcion(transcripcion))
+    return RespuestaAudio(texto)

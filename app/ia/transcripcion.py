@@ -47,6 +47,16 @@ class Transcripcion:
     texto: str
     con_hablantes: bool      # True si el texto viene separado por "Hablante A:", "Hablante B:"...
     duracion_segundos: float = 0.0
+    texto_con_tiempos: str = ""   # igual que texto, con [mm:ss] al principio de cada intervención
+    modelo: str = ""
+
+
+def formato_tiempo(segundos: float) -> str:
+    """75 -> '01:15' ; 3725 -> '1:02:05'."""
+    total = int(segundos)
+    horas, resto = divmod(total, 3600)
+    minutos, segs = divmod(resto, 60)
+    return f"{horas}:{minutos:02d}:{segs:02d}" if horas else f"{minutos:02d}:{segs:02d}"
 
 
 def extension_del_audio(mime: str, nombre_archivo: str = "") -> str:
@@ -66,13 +76,14 @@ def extension_del_audio(mime: str, nombre_archivo: str = "") -> str:
     raise FormatoNoSoportado(f"Formato de audio no soportado: {mime or nombre_archivo or 'desconocido'}")
 
 
-def unir_por_hablante(segmentos) -> str:
+def unir_por_hablante(segmentos, con_tiempos: bool = False) -> str:
     """
     Une los segmentos seguidos del mismo hablante en un solo párrafo:
         Hablante A: hola, ¿cómo están?
         Hablante B: bien, arrancamos...
+    Con con_tiempos=True, cada intervención empieza con su minuto: "[01:15] Hablante B: ..."
     """
-    bloques: list[list[str]] = []   # [hablante, texto]
+    bloques: list[list] = []   # [hablante, texto, inicio]
     for segmento in segmentos:
         texto = (segmento.text or "").strip()
         if not texto:
@@ -81,8 +92,12 @@ def unir_por_hablante(segmentos) -> str:
         if bloques and bloques[-1][0] == hablante:
             bloques[-1][1] += " " + texto
         else:
-            bloques.append([hablante, texto])
-    return "\n".join(f"Hablante {hablante}: {texto}" for hablante, texto in bloques)
+            bloques.append([hablante, texto, float(getattr(segmento, "start", 0) or 0)])
+    lineas = []
+    for hablante, texto, inicio in bloques:
+        tiempo = f"[{formato_tiempo(inicio)}] " if con_tiempos else ""
+        lineas.append(f"{tiempo}Hablante {hablante}: {texto}")
+    return "\n".join(lineas)
 
 
 async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str) -> Transcripcion:
@@ -98,15 +113,18 @@ async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str) -
             chunking_strategy="auto",
         )
         segmentos = getattr(respuesta, "segments", None) or []
+        duracion = float(getattr(respuesta, "duration", 0) or 0)
         if segmentos:
             return Transcripcion(
                 texto=unir_por_hablante(segmentos),
                 con_hablantes=True,
-                duracion_segundos=float(getattr(respuesta, "duration", 0) or 0),
+                duracion_segundos=duracion,
+                texto_con_tiempos=unir_por_hablante(segmentos, con_tiempos=True),
+                modelo=modelo,
             )
-        texto = getattr(respuesta, "text", "") or ""
-        return Transcripcion(texto=texto.strip(), con_hablantes=False,
-                             duracion_segundos=float(getattr(respuesta, "duration", 0) or 0))
+        texto = (getattr(respuesta, "text", "") or "").strip()
+        return Transcripcion(texto=texto, con_hablantes=False, duracion_segundos=duracion,
+                             texto_con_tiempos=texto, modelo=modelo)
 
     except openai.RateLimitError as error:
         raise ErrorCuotaIA(str(error)) from error
@@ -118,4 +136,5 @@ async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str) -
         respuesta = await cliente.audio.transcriptions.create(model=modelo, file=archivo)
     except openai.RateLimitError as error:
         raise ErrorCuotaIA(str(error)) from error
-    return Transcripcion(texto=(respuesta.text or "").strip(), con_hablantes=False)
+    texto = (respuesta.text or "").strip()
+    return Transcripcion(texto=texto, con_hablantes=False, texto_con_tiempos=texto, modelo=modelo)

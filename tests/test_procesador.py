@@ -217,3 +217,51 @@ def test_un_comando_nuevo_no_arrastra_la_conversacion_anterior(config_dos_skills
     enviar("/general otra cosa", config_dos_skills)
 
     assert falso.llamadas[-1]["historial"] == []
+
+
+# ---------- Audio: el resumen primero y después el .txt ----------
+
+def test_audio_manda_el_resumen_y_despues_el_archivo(config_ia, enviados, monkeypatch):
+    from app.audio import Adjunto, RespuestaAudio
+    orden = []
+
+    async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
+        return RespuestaAudio("Resumen", Adjunto("transcripcion.txt", b"texto", "text/plain", "Leyenda"))
+
+    async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
+        orden.append(("texto", texto))
+
+    async def enviar_documento_falso(config, numero, contenido, nombre, mime, leyenda="", formato_preferido=None):
+        orden.append(("documento", nombre))
+
+    monkeypatch.setattr(procesador, "responder_audio", responder_audio_falso)
+    monkeypatch.setattr(procesador, "enviar_texto", enviar_texto_falso)
+    monkeypatch.setattr(procesador, "enviar_documento", enviar_documento_falso)
+
+    m = MensajeEntrante(id="wamid.A", numero="5491112345678", nombre="P", texto="", tipo="audio", media_id="X")
+    asyncio.run(procesador.procesar_mensaje(m, config_ia))
+
+    assert orden == [("texto", "Resumen"), ("documento", "transcripcion.txt")]
+
+
+def test_si_falla_el_archivo_avisa_con_un_mensaje(config_ia, monkeypatch):
+    from app.audio import Adjunto, RespuestaAudio
+    textos = []
+
+    async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
+        return RespuestaAudio("Resumen", Adjunto("t.txt", b"x", "text/plain"))
+
+    async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
+        textos.append(texto)
+
+    async def enviar_documento_roto(*args, **kwargs):
+        raise RuntimeError("Meta no aceptó el archivo")
+
+    monkeypatch.setattr(procesador, "responder_audio", responder_audio_falso)
+    monkeypatch.setattr(procesador, "enviar_texto", enviar_texto_falso)
+    monkeypatch.setattr(procesador, "enviar_documento", enviar_documento_roto)
+
+    m = MensajeEntrante(id="wamid.B", numero="5491112345678", nombre="P", texto="", tipo="audio", media_id="X")
+    asyncio.run(procesador.procesar_mensaje(m, config_ia))
+
+    assert textos == ["Resumen", procesador.MENSAJE_ERROR_ARCHIVO]
