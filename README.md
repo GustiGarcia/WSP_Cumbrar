@@ -259,36 +259,39 @@ en Google AI Studio.
 > Revisá también las condiciones de uso de Grounding with Google Search (piden mostrar las sugerencias de búsqueda
 > de Google en las interfaces que lo permitan).
 
-### Agregar otro proveedor (por ejemplo GPT Luna de OpenAI)
+### Proveedores de IA: Gemini u OpenAI
 
 El procesador solo conoce la **interfaz** `ProveedorIA` (`app/ia/base.py`): un método
-`responder(pregunta, instrucciones)` que devuelve un `RespuestaIA` (texto, fuentes, tokens).
+`responder(pregunta, instrucciones)` que devuelve un `RespuestaIA` (texto, fuentes, tokens, si buscó en la web).
+Se elige con `PROVEEDOR_IA` en el `.env`:
 
-1. `pip install openai` y sumarlo a `requirements.txt`.
-2. Crear `app/ia/openai.py`:
-   ```python
-   from openai import AsyncOpenAI
-   from app.ia.base import RespuestaIA
+| `PROVEEDOR_IA` | Archivo | Clave | Modelo | Búsqueda web |
+|---|---|---|---|---|
+| `gemini` | `app/ia/gemini.py` | `GEMINI_API_KEY` | `GEMINI_MODELO` | Google Search (grounding) |
+| `openai` | `app/ia/openai_api.py` | `OPENAI_API_KEY` | `OPENAI_MODELO` | Herramienta `web_search` de la Responses API |
 
-   class ProveedorOpenAI:
-       nombre = "openai"
+Con OpenAI, las fuentes salen de las citas (`url_citation`) que devuelve la API; se les saca el `?utm_source=openai`
+y los links que el modelo pone dentro del texto se reducen al nombre del sitio (los links completos van al final).
 
-       def __init__(self, api_key: str, modelo: str):
-           self.modelo = modelo
-           self._cliente = AsyncOpenAI(api_key=api_key)
+### Elegir el modelo de OpenAI
 
-       async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
-           r = await self._cliente.responses.create(
-               model=self.modelo, instructions=instrucciones, input=pregunta,
-           )
-           return RespuestaIA(texto=r.output_text,
-                              tokens_entrada=r.usage.input_tokens,
-                              tokens_salida=r.usage.output_tokens)
+1. **Ver qué modelos puede usar tu clave** (lista oficial de la cuenta):
+   ```powershell
+   curl.exe https://api.openai.com/v1/models -H "Authorization: Bearer <tu OPENAI_API_KEY>"
    ```
-   (Para tener fuentes web también con OpenAI, se agrega su herramienta de búsqueda web y se leen las citas.)
-3. Agregar `openai_api_key` y `openai_modelo` en `app/config.py` y en `.env.example`.
-4. Descomentar el bloque `openai` en `app/ia/fabrica.py` y sumar `"openai"` a `PROVEEDORES_DISPONIBLES`.
-5. En el `.env`: `PROVEEDOR_IA=openai`. El resto del bot no cambia.
+   o en https://platform.openai.com → Settings → Limits (muestra los modelos y sus límites).
+2. **Comparar precios** en https://platform.openai.com/docs/pricing: para este bot alcanza un modelo chico y barato
+   de la familia Luna (por ejemplo `gpt-6-luna`).
+3. Ponerlo en `OPENAI_MODELO` y reiniciar (`docker compose up -d`). En el log de arranque se ve el modelo en uso:
+   `Modo IA: proveedor=openai | modelo=... | búsqueda web=sí`.
+4. Si ese modelo no acepta la búsqueda web, el bot responde igual pero marcado como *sin verificar*
+   y deja un `WARNING` en el log: probar con otro modelo.
+
+### Agregar otro proveedor
+
+1. Crear `app/ia/<nombre>.py` con una clase que tenga `nombre = "<nombre>"` y `async responder(pregunta, instrucciones)`.
+2. Agregar su clave y su modelo en `app/config.py` y en `.env.example`.
+3. Registrarlo en `app/ia/fabrica.py` (un `if` y el nombre en `PROVEEDORES_DISPONIBLES`).
 
 ### Costos y privacidad
 

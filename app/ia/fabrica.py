@@ -1,25 +1,33 @@
 """
 "Fábrica" de proveedores: crea el proveedor de IA que indica el .env.
 
-    PROVEEDOR_IA=gemini   -> ProveedorGemini
+    PROVEEDOR_IA=gemini   -> ProveedorGemini  (app/ia/gemini.py)
+    PROVEEDOR_IA=openai   -> ProveedorOpenAI  (app/ia/openai_api.py)
 
-Para agregar GPT Luna (OpenAI):
-    1. Crear app/ia/openai.py con una clase ProveedorOpenAI que tenga
-       nombre = "openai" y el método async responder(pregunta, instrucciones).
-    2. Agregar OPENAI_API_KEY y OPENAI_MODELO en config.py y .env.example.
-    3. Sumar un "if" acá abajo.
+Para agregar otro proveedor:
+    1. Crear app/ia/<nombre>.py con una clase que tenga nombre = "<nombre>"
+       y el método async responder(pregunta, instrucciones) -> RespuestaIA.
+    2. Agregar su clave y su modelo en config.py y .env.example.
+    3. Sumar un "if" acá abajo y el nombre en PROVEEDORES_DISPONIBLES.
 """
 from app.config import Configuracion
 from app.ia.base import ProveedorIA
 
-PROVEEDORES_DISPONIBLES = ["gemini"]
+PROVEEDORES_DISPONIBLES = ["gemini", "openai"]
 
 _proveedor_actual: ProveedorIA | None = None
 
 
+def modelo_configurado(config: Configuracion) -> str:
+    """El modelo que se va a usar, según el proveedor elegido (para los logs)."""
+    if config.proveedor_ia == "openai":
+        return config.openai_modelo
+    return config.gemini_modelo
+
+
 def crear_proveedor(config: Configuracion) -> ProveedorIA:
+    # Los imports van acá adentro: cada librería solo se carga si se usa.
     if config.proveedor_ia == "gemini":
-        # Import acá adentro: la librería de Gemini solo se carga si se usa.
         from app.ia.gemini import ProveedorGemini
 
         return ProveedorGemini(
@@ -28,9 +36,14 @@ def crear_proveedor(config: Configuracion) -> ProveedorIA:
             busqueda_web=config.ia_busqueda_web,
         )
 
-    # if config.proveedor_ia == "openai":
-    #     from app.ia.openai import ProveedorOpenAI
-    #     return ProveedorOpenAI(api_key=config.openai_api_key, modelo=config.openai_modelo)
+    if config.proveedor_ia == "openai":
+        from app.ia.openai_api import ProveedorOpenAI
+
+        return ProveedorOpenAI(
+            api_key=config.openai_api_key,
+            modelo=config.openai_modelo,
+            busqueda_web=config.ia_busqueda_web,
+        )
 
     raise ValueError(
         f"PROVEEDOR_IA='{config.proveedor_ia}' no existe. "

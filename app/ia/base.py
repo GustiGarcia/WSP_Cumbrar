@@ -61,7 +61,9 @@ def markdown_a_whatsapp(texto: str) -> str:
     Los modelos suelen responder en Markdown, pero WhatsApp usa otro formato:
         **negrita**  ->  *negrita*
         ## Título    ->  *Título*
+        [sitio](https://...)  ->  sitio   (los links completos van en la lista de fuentes)
     """
+    texto = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1", texto)
     texto = re.sub(r"\*\*(.+?)\*\*", r"*\1*", texto)
     texto = re.sub(r"^#{1,6}\s*(.+?)\s*$", r"*\1*", texto, flags=re.MULTILINE)
     return texto.strip()

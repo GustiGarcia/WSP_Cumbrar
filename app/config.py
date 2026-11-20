@@ -52,6 +52,10 @@ class Configuracion(BaseSettings):
     gemini_api_key: str = ""
     gemini_modelo: str = "gemini-3.5-flash"
 
+    # --- OpenAI (platform.openai.com), por ejemplo GPT Luna ---
+    openai_api_key: str = ""
+    openai_modelo: str = "gpt-6-luna"
+
     # --- Varios ---
     log_level: str = "INFO"
 
@@ -72,6 +76,8 @@ class Configuracion(BaseSettings):
         # En modo IA con Gemini, la clave de Gemini es obligatoria.
         if self.modo_respuesta == "ia" and self.proveedor_ia == "gemini" and not self.gemini_api_key:
             raise ValueError("MODO_RESPUESTA=ia con Gemini requiere GEMINI_API_KEY en el .env")
+        if self.modo_respuesta == "ia" and self.proveedor_ia == "openai" and not self.openai_api_key:
+            raise ValueError("MODO_RESPUESTA=ia con OpenAI requiere OPENAI_API_KEY en el .env")
 
         # Si se pide verificar la firma, el App Secret es obligatorio.
         if self.verificar_firma and not self.meta_app_secret:

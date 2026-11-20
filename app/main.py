@@ -19,6 +19,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.config import Configuracion, obtener_configuracion
 from app.duplicados import RegistroDuplicados
+from app.ia.fabrica import modelo_configurado
 from app.logs import configurar_logs, resumir
 from app.meta_parser import extraer_mensajes
 from app.procesador import obtener_filtro, procesar_mensaje
@@ -50,7 +51,7 @@ async def ciclo_de_vida(app: FastAPI):
     if config.modo_respuesta == "ia":
         log.info(
             "Modo IA: proveedor=%s | modelo=%s | búsqueda web=%s | skill=%s",
-            config.proveedor_ia, config.gemini_modelo,
+            config.proveedor_ia, modelo_configurado(config),
             "sí" if config.ia_busqueda_web else "no", config.archivo_skill,
         )
         cargar_skill(config.archivo_skill)  # si falta la skill, falla al arrancar

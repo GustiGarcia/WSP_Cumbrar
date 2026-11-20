@@ -1,0 +1,105 @@
+"""
+Proveedor de IA: OpenAI (por ejemplo GPT Luna), con la "Responses API".
+
+Igual que Gemini, implementa responder(pregunta, instrucciones) y devuelve
+un RespuestaIA. El resto del bot no sabe qué proveedor se está usando.
+
+Búsqueda web: si IA_BUSQUEDA_WEB=true se le da al modelo la herramienta
+"web_search". OpenAI devuelve, dentro del texto, citas de tipo "url_citation"
+con el título y la URL de cada página usada: esas son las fuentes reales.
+
+Si la búsqueda no está disponible para el modelo (error 400), se vuelve a
+preguntar sin búsqueda y la respuesta sale marcada como "sin verificar".
+Si no hay saldo o se pasa el límite (error 429), se avisa con ErrorCuotaIA.
+"""
+import logging
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import openai
+from openai import AsyncOpenAI
+
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA
+
+log = logging.getLogger(__name__)
+
+# Herramienta de búsqueda web. "country": "AR" para priorizar resultados de Argentina.
+HERRAMIENTA_BUSQUEDA = {"type": "web_search", "user_location": {"type": "approximate", "country": "AR"}}
+
+
+def limpiar_url(url: str) -> str:
+    """OpenAI agrega '?utm_source=openai' a los links; lo sacamos para que se lean mejor."""
+    partes = urlsplit(url)
+    parametros = [(k, v) for k, v in parse_qsl(partes.query) if not k.startswith("utm_")]
+    return urlunsplit(partes._replace(query=urlencode(parametros)))
+
+
+def extraer_fuentes(respuesta) -> list[Fuente]:
+    """
+    Saca las páginas citadas en la respuesta.
+    Están en: output[i] (type="message") -> content[j] -> annotations[k] (type="url_citation")
+    """
+    fuentes: list[Fuente] = []
+    urls_vistas = set()
+
+    for item in respuesta.output or []:
+        if getattr(item, "type", None) != "message":
+            continue
+        for contenido in item.content or []:
+            for anotacion in getattr(contenido, "annotations", None) or []:
+                if getattr(anotacion, "type", None) != "url_citation":
+                    continue
+                url = limpiar_url(anotacion.url)
+                if url in urls_vistas:
+                    continue
+                urls_vistas.add(url)
+                fuentes.append(Fuente(titulo=anotacion.title or urlsplit(url).netloc, url=url))
+
+    return fuentes
+
+
+class ProveedorOpenAI:
+    nombre = "openai"
+
+    def __init__(self, api_key: str, modelo: str, busqueda_web: bool = True):
+        self.modelo = modelo
+        self.busqueda_web = busqueda_web
+        self._cliente = AsyncOpenAI(api_key=api_key)
+
+    async def _consultar(self, pregunta: str, instrucciones: str, con_busqueda: bool):
+        """Hace UNA consulta, con o sin la herramienta de búsqueda web."""
+        return await self._cliente.responses.create(
+            model=self.modelo,
+            instructions=instrucciones,  # la "skill"
+            input=pregunta,
+            tools=[HERRAMIENTA_BUSQUEDA] if con_busqueda else [],
+        )
+
+    async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
+        con_busqueda = self.busqueda_web
+        if not con_busqueda:
+            instrucciones += AVISO_SIN_BUSQUEDA
+
+        try:
+            respuesta = await self._consultar(pregunta, instrucciones, con_busqueda)
+        except openai.RateLimitError as error:
+            # 429: sin saldo ("insufficient_quota") o demasiadas consultas por minuto
+            raise ErrorCuotaIA(str(error)) from error
+        except openai.BadRequestError as error:
+            if not con_busqueda:
+                raise
+            # El modelo no acepta la herramienta de búsqueda: probamos sin búsqueda.
+            log.warning("OpenAI rechazó la búsqueda web (%s): respondo sin búsqueda", error.message)
+            con_busqueda = False
+            try:
+                respuesta = await self._consultar(pregunta, instrucciones + AVISO_SIN_BUSQUEDA, False)
+            except openai.RateLimitError as error_cuota:
+                raise ErrorCuotaIA(str(error_cuota)) from error_cuota
+
+        uso = respuesta.usage
+        return RespuestaIA(
+            texto=(respuesta.output_text or "").strip() or "No encontrado.",
+            fuentes=extraer_fuentes(respuesta),
+            tokens_entrada=uso.input_tokens if uso else 0,
+            tokens_salida=uso.output_tokens if uso else 0,
+            busco_en_web=con_busqueda,
+        )
