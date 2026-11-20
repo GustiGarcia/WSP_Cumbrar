@@ -115,6 +115,20 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
   la app "Asistente DuE", el bot quedó `healthy` y la URL pública de ngrok responde.
 - **Pendiente:** reactivar la autenticación en dos pasos de la cuenta de Facebook (mejor con app de autenticación).
 
+### 20/11/2026: IA con OpenAI (GPT Luna) y fuentes reales
+
+- **Decisión:** se cargó saldo en la API de OpenAI (platform.openai.com; no es lo mismo que una suscripción de
+  ChatGPT) y se pasó el bot a `PROVEEDOR_IA=openai` con el modelo **`gpt-6-luna`**.
+- Se programó `app/ia/openai_api.py` (Responses API + herramienta `web_search`). Las fuentes salen de las
+  citas `url_citation`. Gemini sigue disponible cambiando `PROVEEDOR_IA=gemini`.
+- **Prueba real** ("perfil de Acomat hormigón Mendoza"): buscó en la web, **6 fuentes** (INPI, sitio oficial,
+  CUIT…), 24 s, ~28.000 tokens de entrada y ~1.600 de salida (la búsqueda agrega contexto). En tokens es menos
+  de 1 centavo de dólar por perfil, más el costo de la búsqueda web de OpenAI (ver su tabla de precios).
+- Ajustes de formato: se borran las citas repetidas "([sitio](url))" que el modelo pone en el texto, y los
+  títulos de las fuentes quedan en una sola línea. 95 tests.
+- Ojo: la clave se crea en API keys y **el secreto `sk-...` se muestra una sola vez**; el `key_...` de la lista
+  es solo el identificador.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

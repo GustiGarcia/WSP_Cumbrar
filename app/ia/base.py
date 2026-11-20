@@ -61,12 +61,20 @@ def markdown_a_whatsapp(texto: str) -> str:
     Los modelos suelen responder en Markdown, pero WhatsApp usa otro formato:
         **negrita**  ->  *negrita*
         ## Título    ->  *Título*
-        [sitio](https://...)  ->  sitio   (los links completos van en la lista de fuentes)
+        ([sitio](https://...))  ->  se borra  (cita repetida: el modelo ya escribe "(Fuente: ...)")
+        [sitio](https://...)    ->  sitio     (los links completos van en la lista de fuentes)
     """
+    texto = re.sub(r"[ \t]?\(\[[^\]]+\]\(https?://[^)\s]+\)\)", "", texto)
     texto = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1", texto)
     texto = re.sub(r"\*\*(.+?)\*\*", r"*\1*", texto)
     texto = re.sub(r"^#{1,6}\s*(.+?)\s*$", r"*\1*", texto, flags=re.MULTILINE)
     return texto.strip()
+
+
+def titulo_corto(titulo: str, largo: int = 70) -> str:
+    """Una sola línea y no muy largo (algunos títulos de páginas traen saltos de línea)."""
+    una_linea = " ".join(titulo.split())
+    return una_linea if len(una_linea) <= largo else una_linea[:largo].rstrip() + "..."
 
 
 def formatear_para_whatsapp(respuesta: RespuestaIA) -> str:
@@ -79,7 +87,7 @@ def formatear_para_whatsapp(respuesta: RespuestaIA) -> str:
     if respuesta.fuentes:
         lineas += ["", "*Fuentes web consultadas:*"]
         for numero, fuente in enumerate(respuesta.fuentes[:MAXIMO_FUENTES], start=1):
-            lineas.append(f"[{numero}] {fuente.titulo}: {fuente.url}")
+            lineas.append(f"[{numero}] {titulo_corto(fuente.titulo)}: {fuente.url}")
 
     if not respuesta.busco_en_web:
         lineas += ["", NOTA_SIN_VERIFICAR]

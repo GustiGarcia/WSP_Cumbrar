@@ -84,9 +84,20 @@ def test_limpiar_url_deja_igual_si_no_hay_utm():
     assert limpiar_url("https://sitio.com/a?b=1") == "https://sitio.com/a?b=1"
 
 
-def test_links_markdown_se_reducen_al_nombre_del_sitio():
-    texto = "CUIT 30-1 ([afip.gob.ar](https://afip.gob.ar/x?utm_source=openai))"
-    assert markdown_a_whatsapp(texto) == "CUIT 30-1 (afip.gob.ar)"
+def test_cita_entre_parentesis_se_borra_porque_ya_dice_la_fuente():
+    texto = "CUIT 30-1 (Fuente: AFIP) ([afip.gob.ar](https://afip.gob.ar/x?utm_source=openai))"
+    assert markdown_a_whatsapp(texto) == "CUIT 30-1 (Fuente: AFIP)"
+
+
+def test_link_suelto_se_reduce_al_nombre_del_sitio():
+    assert markdown_a_whatsapp("ver [acomat.com.ar](https://acomat.com.ar)") == "ver acomat.com.ar"
+
+
+def test_titulo_de_fuente_en_una_linea_y_acortado():
+    from app.ia.base import RespuestaIA, formatear_para_whatsapp
+    texto = formatear_para_whatsapp(RespuestaIA(texto="x", fuentes=[Fuente("58\n BOLETIN  " + "A" * 100, "https://b.com")]))
+    linea = [l for l in texto.splitlines() if l.startswith("[1]")][0]
+    assert "\n" not in linea and "58 BOLETIN" in linea and "...: https://b.com" in linea
 
 
 # ---------- Respuestas ----------
