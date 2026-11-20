@@ -61,7 +61,7 @@ class ProveedorFalso:
         self.falla = falla
         self.recibido = None
 
-    async def responder(self, pregunta, instrucciones):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True):
         if self.falla:
             raise RuntimeError("la IA no responde")
         self.recibido = (pregunta, instrucciones)
@@ -70,10 +70,14 @@ class ProveedorFalso:
 
 @pytest.fixture
 def config_ia(config, tmp_path):
-    skill = tmp_path / "skill.md"
-    skill.write_text("Reglas de la skill", encoding="utf-8")
+    # Una sola skill: no hay elección automática (no se gasta una consulta en elegir).
+    carpeta = tmp_path / "skills"
+    carpeta.mkdir()
+    (carpeta / "general.md").write_text(
+        "---\nnombre: general\ndescripcion: todo\n---\nReglas de la skill", encoding="utf-8"
+    )
     return config.model_copy(update={
-        "modo_respuesta": "ia", "gemini_api_key": "clave", "archivo_skill": str(skill),
+        "modo_respuesta": "ia", "gemini_api_key": "clave", "carpeta_skills": str(carpeta),
     })
 
 
@@ -111,7 +115,7 @@ def test_cuota_agotada_avisa_al_usuario_con_un_mensaje_claro(config_ia, enviados
     class ProveedorSinCuota:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True):
             raise ErrorCuotaIA("429")
 
     monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorSinCuota())
@@ -119,3 +123,14 @@ def test_cuota_agotada_avisa_al_usuario_con_un_mensaje_claro(config_ia, enviados
     asyncio.run(procesador.procesar_mensaje(mensaje("5491112345678"), config_ia))
 
     assert enviados == [("5491112345678", procesador.MENSAJE_CUOTA_IA)]
+
+
+def test_ayuda_responde_sin_usar_la_ia(config_ia, enviados, monkeypatch):
+    falso = ProveedorFalso()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    m = MensajeEntrante(id="wamid.Y", numero="5491112345678", nombre="P", texto="/ayuda")
+    asyncio.run(procesador.procesar_mensaje(m, config_ia))
+
+    assert falso.recibido is None
+    assert "/general" in enviados[0][1]

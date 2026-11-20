@@ -7,6 +7,7 @@ Meta antes de llegar acá, así que esto puede tardar sin problema.
 Flujo:
     1. ¿El número está autorizado?  -> si no, no se responde nada.
     2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
+       Con IA, el enrutador elige la skill (comando, automático o por defecto).
     3. Enviar la respuesta por WhatsApp.
 """
 import logging
@@ -18,7 +19,8 @@ from app.config import Configuracion
 from app.ia.base import ErrorCuotaIA, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
-from app.skills import cargar_skill
+from app.enrutador import elegir_skill
+from app.skills import cargar_skills
 from app.whatsapp_client import enviar_texto
 
 log = logging.getLogger(__name__)
@@ -47,12 +49,20 @@ def generar_respuesta_eco(texto: str) -> str:
 
 
 async def generar_respuesta_ia(texto: str, config: Configuracion) -> str:
-    """Le pasa la pregunta a la IA junto con la skill y formatea la respuesta."""
+    """Elige la skill, le pasa la consulta a la IA y formatea la respuesta."""
     proveedor = obtener_proveedor(config)
-    instrucciones = cargar_skill(config.archivo_skill)
+    skills = cargar_skills(config.carpeta_skills)  # se leen en cada consulta: cambios sin reiniciar
+
+    eleccion = await elegir_skill(texto, skills, config, proveedor)
+    if eleccion.respuesta_directa:
+        log.info("Respuesta directa (%s), sin IA", eleccion.como)
+        return eleccion.respuesta_directa
+
+    skill = eleccion.skill
+    log.info("SKILL: %s (%s)", skill.nombre, eleccion.como)
 
     inicio = time.perf_counter()
-    respuesta = await proveedor.responder(texto, instrucciones)
+    respuesta = await proveedor.responder(eleccion.consulta, skill.instrucciones, busqueda_web=skill.busqueda_web)
     segundos = time.perf_counter() - inicio
 
     log.info(

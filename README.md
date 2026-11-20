@@ -109,7 +109,7 @@ Completar:
 | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com) → Get API key |
 | `GEMINI_MODELO` | Un nombre concreto, por ejemplo `gemini-3.5-flash` o `gemini-3.5-flash-lite` (los alias `...-latest` fallan con la API v1) |
 | `IA_BUSQUEDA_WEB` | `true` para que Gemini busque en Google y devuelva fuentes reales |
-| `ARCHIVO_SKILL` | Instrucciones de la IA (por defecto `skills/perfil_empresa.md`) |
+| `CARPETA_SKILLS` / `SKILL_POR_DEFECTO` / `SKILLS_AUTOMATICO` | Skills de la IA (ver sección "Skills") |
 
 ### Lista de autorizados
 
@@ -234,13 +234,41 @@ Tests específicos: `pytest tests/test_autorizados.py tests/test_procesador.py -
 
 ---
 
-## La IA: skill y proveedores
+## La IA: skills y proveedores
 
-### Skill
+### Skills
 
-La skill es un archivo Markdown con las instrucciones para la IA ([skills/perfil_empresa.md](skills/perfil_empresa.md)):
-cada dato con su fuente, "No encontrado" si falta algo, no inventar fuentes y formato de WhatsApp.
-Se puede ajustar sin saber programar.
+Cada skill es un archivo Markdown en `skills/` con un encabezado y, abajo, las instrucciones para la IA.
+Es el mismo formato que usan las skills de Claude (encabezado + instrucciones), pero las lee nuestro bot:
+**no se descargan de Claude**. Se puede copiar el texto de una skill de Claude si es solo instrucciones
+(las que traen scripts no funcionan acá).
+
+```
+---
+nombre: perfil
+descripcion: Arma el perfil de una empresa con datos públicos y la fuente de cada dato.
+comando: /perfil          (opcional; por defecto "/" + nombre)
+busqueda_web: si          (opcional; "no" para skills que no buscan en la web)
+---
+# Instrucciones para la IA...
+```
+
+| Skill | Comando | Busca en la web | Para qué |
+|---|---|---|---|
+| `perfil_empresa.md` | `/perfil` | sí | Perfil de una empresa, cada dato con su fuente |
+| `resumen_reunion.md` | `/reunion` | no | Resumen de notas o transcripción: temas, decisiones, tareas |
+| `general.md` | `/general` | sí | Consultas generales (es la skill por defecto) |
+
+**Cómo elige el bot la skill** (`app/enrutador.py`):
+
+1. `/ayuda` → lista de comandos, sin usar la IA.
+2. `/comando consulta` → esa skill (por ejemplo `/perfil Acomat Mendoza`).
+3. Sin comando y con `SKILLS_AUTOMATICO=true` → la IA elige la skill con una consulta corta, sin búsqueda web.
+4. Si no se puede elegir → `SKILL_POR_DEFECTO` (`general`).
+
+**Agregar una skill:** crear otro `.md` en `skills/` con su encabezado. No hay que tocar código ni reiniciar:
+las skills se leen en cada mensaje (en Docker, la carpeta está montada). El log de arranque muestra las skills
+cargadas: `Skills: /general, /perfil, /reunion | por defecto: general | elección automática: sí`.
 
 ### Fuentes reales
 

@@ -195,3 +195,17 @@ def test_otros_errores_no_se_disfrazan_de_cuota():
     proveedor = proveedor_con_resultados([error_400], [])
     with pytest.raises(errors.ClientError):
         asyncio.run(proveedor.responder("perfil", "skill"))
+
+
+def test_skill_que_no_busca_no_lleva_aviso_de_sin_verificar():
+    texto = formatear_para_whatsapp(RespuestaIA(texto="Resumen", busco_en_web=False, pidio_busqueda=False))
+    assert NOTA_SIN_VERIFICAR not in texto
+
+
+def test_skill_sin_busqueda_no_manda_herramientas_ni_aviso():
+    pedidos = []
+    proveedor = proveedor_con_resultados([respuesta_gemini("Resumen")], pedidos)
+    r = asyncio.run(proveedor.responder("notas", "skill", busqueda_web=False))
+    assert pedidos[0].tools is None
+    assert AVISO_SIN_BUSQUEDA not in pedidos[0].system_instruction
+    assert r.pidio_busqueda is False

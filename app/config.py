@@ -45,7 +45,9 @@ class Configuracion(BaseSettings):
     # "eco" devuelve el mismo texto; "ia" consulta al proveedor de IA.
     modo_respuesta: Literal["eco", "ia"] = "eco"
     proveedor_ia: str = "gemini"               # ver app/ia/fabrica.py
-    archivo_skill: str = "skills/perfil_empresa.md"
+    carpeta_skills: str = "skills"             # un .md por skill (ver app/skills.py)
+    skill_por_defecto: str = "general"         # la que se usa si no se elige otra
+    skills_automatico: bool = True             # sin comando, la IA elige la skill
     ia_busqueda_web: bool = True               # buscar en Google para tener fuentes reales
 
     # --- Gemini (Google AI Studio) ---

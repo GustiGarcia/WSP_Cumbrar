@@ -40,7 +40,8 @@ class RespuestaIA:
     fuentes: list[Fuente] = field(default_factory=list)
     tokens_entrada: int = 0  # para llevar control del costo
     tokens_salida: int = 0
-    busco_en_web: bool = True  # False = respondió de memoria (datos sin verificar)
+    busco_en_web: bool = True     # si efectivamente buscó en la web
+    pidio_busqueda: bool = True   # si la skill necesitaba buscar (False: por ejemplo, resumir una reunión)
 
 
 class ProveedorIA(Protocol):
@@ -48,10 +49,11 @@ class ProveedorIA(Protocol):
 
     nombre: str
 
-    async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
+    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True) -> RespuestaIA:
         """
-        pregunta:     el mensaje del usuario.
+        pregunta:      el mensaje del usuario.
         instrucciones: la "skill" (archivo Markdown) que define cómo responder.
+        busqueda_web:  False para skills que no necesitan buscar en la web.
         """
         ...
 
@@ -89,7 +91,8 @@ def formatear_para_whatsapp(respuesta: RespuestaIA) -> str:
         for numero, fuente in enumerate(respuesta.fuentes[:MAXIMO_FUENTES], start=1):
             lineas.append(f"[{numero}] {titulo_corto(fuente.titulo)}: {fuente.url}")
 
-    if not respuesta.busco_en_web:
+    # El aviso solo va si la skill necesitaba buscar y no se pudo.
+    if respuesta.pidio_busqueda and not respuesta.busco_en_web:
         lineas += ["", NOTA_SIN_VERIFICAR]
 
     return "\n".join(lineas)

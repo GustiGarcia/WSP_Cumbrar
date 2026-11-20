@@ -24,7 +24,7 @@ from app.logs import configurar_logs, resumir
 from app.meta_parser import extraer_mensajes
 from app.procesador import obtener_filtro, procesar_mensaje
 from app.seguridad import firma_valida
-from app.skills import cargar_skill
+from app.skills import cargar_skills
 
 log = logging.getLogger("app.main")
 
@@ -50,11 +50,22 @@ async def ciclo_de_vida(app: FastAPI):
 
     if config.modo_respuesta == "ia":
         log.info(
-            "Modo IA: proveedor=%s | modelo=%s | búsqueda web=%s | skill=%s",
+            "Modo IA: proveedor=%s | modelo=%s | búsqueda web=%s",
             config.proveedor_ia, modelo_configurado(config),
-            "sí" if config.ia_busqueda_web else "no", config.archivo_skill,
+            "sí" if config.ia_busqueda_web else "no",
         )
-        cargar_skill(config.archivo_skill)  # si falta la skill, falla al arrancar
+        # Si falta la carpeta o la skill por defecto, falla al arrancar con un mensaje claro.
+        skills = cargar_skills(config.carpeta_skills)
+        if config.skill_por_defecto not in skills:
+            raise ValueError(
+                f"SKILL_POR_DEFECTO='{config.skill_por_defecto}' no existe en {config.carpeta_skills}/. "
+                f"Skills: {', '.join(skills)}"
+            )
+        log.info(
+            "Skills: %s | por defecto: %s | elección automática: %s",
+            ", ".join(f"{s.comando}" for s in skills.values()), config.skill_por_defecto,
+            "sí" if config.skills_automatico else "no",
+        )
     else:
         log.info("Modo ECO: se responde el mismo texto recibido")
     yield

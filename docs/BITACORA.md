@@ -129,6 +129,16 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - Ojo: la clave se crea en API keys y **el secreto `sk-...` se muestra una sola vez**; el `key_...` de la lista
   es solo el identificador.
 
+### 20/11/2026: Varias skills con enrutador
+
+- Las skills pasan a ser **varios `.md` en `skills/`**, con un encabezado (nombre, descripción, comando y si buscan
+  en la web), en el mismo formato que las skills de Claude. No se descargan de Claude: son nuestras.
+- **Enrutador** (`app/enrutador.py`): `/ayuda`, comandos (`/perfil`, `/reunion`, `/general`) y, sin comando, la IA
+  elige la skill con una consulta corta sin búsqueda web; si no puede, usa la skill por defecto (`general`).
+- Skills nuevas: **resumen de reunión** (sin búsqueda web, sin aviso de "sin verificar") y **general**.
+- Prueba real con OpenAI: `/ayuda` respondió sin IA; un texto de reunión sin comando fue a `reunion` (elección
+  automática) y se resumió en 2,7 s con ~300 tokens. 116 tests.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

@@ -68,10 +68,12 @@ class ProveedorGemini:
             model=self.modelo, contents=pregunta, config=configuracion,
         )
 
-    async def responder(self, pregunta: str, instrucciones: str) -> RespuestaIA:
-        con_busqueda = self.busqueda_web
-        if not con_busqueda:
-            instrucciones += AVISO_SIN_BUSQUEDA
+    async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True) -> RespuestaIA:
+        # Busca solo si la skill lo pide (busqueda_web) Y está activado en el .env (self.busqueda_web).
+        pidio_busqueda = busqueda_web
+        con_busqueda = pidio_busqueda and self.busqueda_web
+        if pidio_busqueda and not con_busqueda:
+            instrucciones += AVISO_SIN_BUSQUEDA  # necesitaba buscar y no puede: que no invente fuentes
 
         try:
             respuesta = await self._consultar(pregunta, instrucciones, con_busqueda)
@@ -98,4 +100,5 @@ class ProveedorGemini:
             tokens_entrada=(uso.prompt_token_count or 0) if uso else 0,
             tokens_salida=(uso.candidates_token_count or 0) if uso else 0,
             busco_en_web=con_busqueda,
+            pidio_busqueda=pidio_busqueda,
         )
