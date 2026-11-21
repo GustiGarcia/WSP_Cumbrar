@@ -6,6 +6,7 @@ RespuestaIA. Así el procesador no necesita saber cuál se está usando.
 """
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Protocol
 
 MAXIMO_FUENTES = 5  # cuántos links se muestran al final del mensaje
@@ -22,6 +23,17 @@ En esta consulta NO tenés acceso a búsqueda web.
 
 # Se agrega al final del mensaje cuando la respuesta no se verificó en la web.
 NOTA_SIN_VERIFICAR = "⚠️ _Respuesta sin búsqueda web: los datos no están verificados._"
+
+DIAS_SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+# Los modelos no saben qué día es hoy: se entrenaron hace meses. Sin esto, ante
+# "mandalo el viernes" contestan "fecha exacta: No mencionado".
+AVISO_FECHA = """
+
+## Fecha
+
+Hoy es {hoy}. Usala para resolver "el viernes", "mañana", "el lunes que viene"
+o "el 21", y escribí siempre la fecha con día y mes (por ejemplo "vie 27/11")."""
 
 
 class ErrorCuotaIA(Exception):
@@ -106,3 +118,14 @@ def formatear_para_whatsapp(respuesta: RespuestaIA) -> str:
         lineas += ["", NOTA_SIN_VERIFICAR]
 
     return "\n".join(lineas)
+
+
+def hoy_legible(hoy: date | None = None) -> str:
+    """2026-11-20 -> "viernes 20/11/2026"."""
+    hoy = hoy or date.today()
+    return f"{DIAS_SEMANA[hoy.weekday()]} {hoy.strftime('%d/%m/%Y')}"
+
+
+def con_fecha_de_hoy(instrucciones: str, hoy: date | None = None) -> str:
+    """Le agrega a las instrucciones de la skill qué día es hoy (ver AVISO_FECHA)."""
+    return instrucciones + AVISO_FECHA.format(hoy=hoy_legible(hoy))

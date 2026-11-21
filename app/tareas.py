@@ -23,11 +23,13 @@ muestra la fecha de cada tarea para que se pueda revisar antes de agendarla.
 import json
 import logging
 import re
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-from app.ia.base import ProveedorIA
+from app.ia.base import ProveedorIA, hoy_legible
+from app.respuestas import Adjunto
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +51,6 @@ LARGO_MAXIMO_RESPONSABLE = 60
 DIAS_HACIA_ATRAS = 1
 DIAS_HACIA_ADELANTE = 365
 
-DIAS_SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 DIAS_CORTOS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 SIN_VALOR = ("", "?", "null", "none", "no mencionado", "no mencionada",
@@ -89,8 +90,7 @@ class Tarea:
 
 def instrucciones_para(hoy: date) -> str:
     """Las instrucciones con la fecha de hoy, para que la IA resuelva 'el viernes'."""
-    hoy_legible = f"{DIAS_SEMANA[hoy.weekday()]} {hoy.strftime('%d/%m/%Y')}"
-    return INSTRUCCIONES.format(hoy_legible=hoy_legible)
+    return INSTRUCCIONES.format(hoy_legible=hoy_legible(hoy))
 
 
 def _texto_limpio(valor: object, largo_maximo: int) -> str:
@@ -287,3 +287,38 @@ def crear_ics(tareas: list[Tarea], ahora: datetime | None = None) -> bytes:
     lineas.append("END:VCALENDAR")
 
     return ("\r\n".join(_plegar(linea) for linea in lineas) + "\r\n").encode("utf-8")
+
+
+def armar_archivo_calendario(tareas: list[Tarea], ahora: datetime | None = None) -> Adjunto | None:
+    """
+    El .ics listo para mandar por WhatsApp, con las tareas que tienen fecha.
+    Devuelve None si ninguna tiene fecha (no hay nada que agendar).
+    """
+    ahora = ahora or datetime.now()
+    contenido = crear_ics(tareas, ahora)
+    if not contenido:
+        return None
+    return Adjunto(
+        nombre=f"tareas_{ahora.strftime('%Y-%m-%d_%H%M')}.ics",
+        contenido=contenido,
+        mime=MIME_ICS,
+        leyenda="📅 Tareas para el calendario: tocá el archivo y elegí agregarlas",
+    )
+
+
+async def tareas_y_archivo(proveedor: ProveedorIA, texto: str,
+                           ahora: datetime | None = None) -> tuple[list[Tarea], Adjunto | None]:
+    """
+    Las tareas de la reunión y el .ics para agendarlas. Es lo que usan los dos
+    caminos (audio y texto). Si la IA falla, devuelve ([], None) y el resumen se manda igual.
+    """
+    inicio = time.perf_counter()
+    try:
+        tareas = await extraer_tareas(proveedor, texto)
+    except Exception:
+        log.exception("No se pudieron extraer las tareas: la respuesta se manda sin ellas")
+        return [], None
+
+    log.info("Tareas detectadas en %.1f s: %d (%d con fecha)", time.perf_counter() - inicio,
+             len(tareas), sum(1 for tarea in tareas if tarea.fecha))
+    return tareas, armar_archivo_calendario(tareas, ahora)

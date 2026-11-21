@@ -3,6 +3,7 @@ nombre: reunion
 descripcion: Resume una reunión a partir de notas o una transcripción pegada: temas, decisiones, tareas y próximos pasos.
 comando: /reunion
 busqueda_web: no
+tareas: si
 ---
 # Skill: Resumen de reunión
 

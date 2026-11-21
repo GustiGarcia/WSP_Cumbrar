@@ -9,6 +9,7 @@ Cada skill es un archivo .md en la carpeta skills/ con un encabezado
     descripcion: Arma el perfil de una empresa con fuentes.
     comando: /perfil              (opcional; por defecto "/" + nombre)
     busqueda_web: si              (opcional; "no" para skills que no buscan en la web)
+    tareas: si                    (opcional; "si" para sacar tareas y mandar el .ics del calendario)
     ---
     Sos el asistente interno de una consultora...
 
@@ -35,6 +36,7 @@ class Skill:
     comando: str         # por ejemplo "/perfil"
     instrucciones: str   # el texto que recibe la IA
     busqueda_web: bool   # si esta skill necesita buscar en la web
+    tareas: bool = False  # si de esta skill se sacan tareas para el calendario (ver app/tareas.py)
 
 
 def separar_encabezado(texto: str) -> tuple[dict[str, str], str]:
@@ -76,6 +78,7 @@ def leer_skill(archivo: Path) -> Skill:
         comando=comando.lower(),
         instrucciones=instrucciones,
         busqueda_web=datos.get("busqueda_web", "si").lower() in VALORES_SI,
+        tareas=datos.get("tareas", "no").lower() in VALORES_SI,
     )
 
 

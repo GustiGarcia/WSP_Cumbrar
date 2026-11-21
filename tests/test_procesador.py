@@ -3,6 +3,7 @@ Tests del procesador: a los autorizados se les responde y a los demás no.
 enviar_texto se reemplaza por una función falsa (no se llama a Meta).
 """
 import asyncio
+from datetime import date, timedelta
 
 import pytest
 
@@ -95,7 +96,10 @@ def test_modo_ia_responde_con_la_ia_y_la_skill(config_ia, enviados, monkeypatch)
 
     asyncio.run(procesador.procesar_mensaje(mensaje("5491112345678"), config_ia))
 
-    assert falso.recibido == ("hola", "Reglas de la skill")
+    pregunta, instrucciones = falso.recibido
+    assert pregunta == "hola"
+    # A las instrucciones de la skill se les agrega qué día es hoy (ver con_fecha_de_hoy).
+    assert instrucciones.startswith("Reglas de la skill") and "Hoy es" in instrucciones
     numero, texto = enviados[0]
     assert texto.startswith("*Perfil*")
     assert "https://a.com" in texto
@@ -188,7 +192,7 @@ def test_caso_de_la_captura_la_respuesta_sigue_en_la_misma_skill(config_dos_skil
     enviar("marketing digital", config_dos_skills)
 
     segunda = falso.llamadas[1]
-    assert segunda["instrucciones"] == "Reglas copy"                      # siguió con copy, no fue a general
+    assert segunda["instrucciones"].startswith("Reglas copy")             # siguió con copy, no fue a general
     assert segunda["historial"] == [
         ("usuario", "mejorame este título: Soluciones integrales"),
         ("asistente", "¿A qué tipo de cliente apuntan?"),
@@ -206,7 +210,7 @@ def test_nuevo_borra_la_memoria(config_dos_skills, enviados, monkeypatch):
 
     assert "empezamos de cero" in enviados[1][1]
     ultima = falso.llamadas[-1]
-    assert ultima["instrucciones"] == "Reglas general" and ultima["historial"] == []
+    assert ultima["instrucciones"].startswith("Reglas general") and ultima["historial"] == []
 
 
 def test_un_comando_nuevo_no_arrastra_la_conversacion_anterior(config_dos_skills, enviados, monkeypatch):
@@ -222,11 +226,11 @@ def test_un_comando_nuevo_no_arrastra_la_conversacion_anterior(config_dos_skills
 # ---------- Audio: el resumen primero y después el .txt ----------
 
 def test_audio_manda_el_resumen_y_despues_el_archivo(config_ia, enviados, monkeypatch):
-    from app.audio import Adjunto, RespuestaAudio
+    from app.respuestas import Adjunto, Respuesta
     orden = []
 
     async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
-        return RespuestaAudio("Resumen", [Adjunto("transcripcion.txt", b"texto", "text/plain", "Leyenda")])
+        return Respuesta("Resumen", [Adjunto("transcripcion.txt", b"texto", "text/plain", "Leyenda")])
 
     async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
         orden.append(("texto", texto))
@@ -245,11 +249,11 @@ def test_audio_manda_el_resumen_y_despues_el_archivo(config_ia, enviados, monkey
 
 
 def test_si_falla_el_archivo_avisa_con_un_mensaje(config_ia, monkeypatch):
-    from app.audio import Adjunto, RespuestaAudio
+    from app.respuestas import Adjunto, Respuesta
     textos = []
 
     async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
-        return RespuestaAudio("Resumen", [Adjunto("t.txt", b"x", "text/plain")])
+        return Respuesta("Resumen", [Adjunto("t.txt", b"x", "text/plain")])
 
     async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
         textos.append(texto)
@@ -265,3 +269,61 @@ def test_si_falla_el_archivo_avisa_con_un_mensaje(config_ia, monkeypatch):
     asyncio.run(procesador.procesar_mensaje(m, config_ia))
 
     assert textos == ["Resumen", procesador.MENSAJE_ERROR_ARCHIVO]
+
+
+# ---------- Tareas al calendario desde un mensaje de texto ----------
+# El caso de la prueba real: se mandaron las notas escritas, no un audio, y la
+# skill de reuniones tiene "tareas: si", así que también tiene que armar el .ics.
+
+@pytest.fixture
+def config_skill_con_tareas(config, tmp_path):
+    carpeta = tmp_path / "skills"
+    carpeta.mkdir()
+    (carpeta / "reunion.md").write_text(
+        "---\nnombre: reunion\ndescripcion: reuniones\nbusqueda_web: no\ntareas: si\n---\nReglas reunion",
+        encoding="utf-8")
+    return config.model_copy(update={
+        "modo_respuesta": "ia", "gemini_api_key": "clave", "carpeta_skills": str(carpeta),
+    })
+
+
+class ProveedorQueDevuelveTareas:
+    nombre = "falso"
+
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        if "tareas pendientes" in instrucciones:
+            fecha = (date.today() + timedelta(days=3)).isoformat()
+            return RespuestaIA(texto=f'[{{"titulo": "Mandar la propuesta", "responsable": "Martín",'
+                                     f' "fecha": "{fecha}"}}]')
+        return RespuestaIA(texto="*Resumen de reunión*")
+
+
+def test_un_mensaje_de_texto_a_la_skill_de_reuniones_tambien_manda_el_calendario(
+        config_skill_con_tareas, enviados, monkeypatch):
+    documentos = []
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueDevuelveTareas())
+
+    async def enviar_documento_falso(config, numero, contenido, nombre, mime, leyenda="", formato_preferido=None):
+        documentos.append((nombre, contenido))
+
+    monkeypatch.setattr(procesador, "enviar_documento", enviar_documento_falso)
+
+    enviar("Martín manda la propuesta el viernes", config_skill_con_tareas)
+
+    assert "*📅 Tareas detectadas*" in enviados[0][1]
+    assert "1. Martín — Mandar la propuesta" in enviados[0][1]
+    assert documentos[0][0].endswith(".ics") and b"BEGIN:VCALENDAR" in documentos[0][1]
+
+
+def test_una_skill_sin_tareas_no_manda_calendario(config_ia, enviados, monkeypatch):
+    documentos = []
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueDevuelveTareas())
+
+    async def enviar_documento_falso(*args, **kwargs):
+        documentos.append(args)
+
+    monkeypatch.setattr(procesador, "enviar_documento", enviar_documento_falso)
+
+    enviar("hola", config_ia)   # la skill "general" no declara "tareas: si"
+
+    assert "Tareas detectadas" not in enviados[0][1] and documentos == []
