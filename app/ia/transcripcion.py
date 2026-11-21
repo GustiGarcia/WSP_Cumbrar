@@ -49,6 +49,7 @@ class Transcripcion:
     duracion_segundos: float = 0.0
     texto_con_tiempos: str = ""   # igual que texto, con [mm:ss] al principio de cada intervención
     modelo: str = ""
+    hablantes_con_nombre: bool = False   # True si "Hablante A" ya se reemplazó por el nombre real
 
 
 def formato_tiempo(segundos: float) -> str:

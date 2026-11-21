@@ -197,6 +197,16 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
   `docs/ejemplos/acta_reunion_ejemplo.docx`. 161 tests.
 - Observado: la transcripción puede variar en nombres propios ("Acomat" salió como "Akomat" en esta prueba).
 
+### 20/11/2026: Nombres reales en lugar de "Hablante A"
+
+- `app/hablantes.py`: después de transcribir, una consulta corta (sin búsqueda web, solo los primeros 6000
+  caracteres) le pide a la IA que deduzca el nombre de cada hablante de lo que se dice, y se reemplazan las
+  etiquetas en la transcripción y en el acta. Quien no se identifica queda como "Hablante A".
+- Si la consulta falla o no reconoce a nadie, se sigue con las etiquetas (no se rompe nada).
+- Se activa o desactiva con `IDENTIFICAR_HABLANTES` (por defecto activado).
+- **Prueba real:** "A=Laura, B=Martín" en 2,6 s; el acta quedó con los nombres en negrita y los minutos.
+  174 tests.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

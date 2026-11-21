@@ -302,13 +302,17 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 
 1. El bot responde enseguida: *"🎙️ Recibí el audio. Lo estoy transcribiendo y resumiendo…"*.
 2. Descarga el audio de Meta (`descargar_media` en `app/whatsapp_client.py`).
-3. Lo transcribe con OpenAI (`app/ia/transcripcion.py`) **separando quién habló** (Hablante A, B…).
+3. Lo transcribe con OpenAI (`app/ia/transcripcion.py`) **separando quién habló** (Hablante A, B…) y,
+   con `IDENTIFICAR_HABLANTES=true`, les pone **el nombre real** (`app/hablantes.py`): una consulta corta
+   deduce quién es quién de lo que se dice ("hola, soy Laura"). Quien no se pueda identificar queda
+   como "Hablante A".
 4. Le pasa la transcripción a la skill `reunion` y manda el resumen: participantes, temas, decisiones,
    tareas con responsable y fecha, y próximos pasos.
 5. Manda un **acta de reunión en Word** con el resumen y la transcripción completa (ver `AUDIO_TRANSCRIPCION` abajo).
 
 | Detalle | |
 |---|---|
+| Nombres | `IDENTIFICAR_HABLANTES=true` reemplaza "Hablante A" por el nombre real cuando se deduce de la conversación |
 | Tamaño máximo | 25 MB (límite de OpenAI). Una nota de voz de 1 hora suele entrar |
 | Tiempo | Prueba real: audio de 15 s → resumen en ~15 s. Una reunión larga puede tardar unos minutos |
 | Modelos | `TRANSCRIPCION_MODELO=gpt-4o-transcribe-diarize` (separa hablantes, baja anunciada el 26/02/2027) y respaldo automático `gpt-transcribe` (sin hablantes) |

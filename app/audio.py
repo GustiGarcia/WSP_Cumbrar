@@ -16,7 +16,7 @@ El audio no se guarda: se procesa en memoria y se descarta.
 """
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Awaitable, Callable
 
@@ -24,6 +24,7 @@ import openai
 
 from app.config import Configuracion
 from app.documentos import MIME_DOCX, crear_acta_docx
+from app.hablantes import aplicar_nombres, identificar_hablantes
 from app.ia.base import ProveedorIA, formatear_para_whatsapp
 from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir
 from app.meta_parser import MensajeEntrante
@@ -104,6 +105,31 @@ def armar_acta_word(resumen: str, transcripcion: Transcripcion, ahora: datetime 
     )
 
 
+async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) -> Transcripcion:
+    """
+    Reemplaza "Hablante A" por el nombre real en la transcripción, cuando se puede
+    deducir de lo que se dice. Si falla, devuelve la transcripción sin cambios.
+    """
+    inicio = time.perf_counter()
+    try:
+        nombres = await identificar_hablantes(proveedor, transcripcion.texto)
+    except Exception:
+        log.exception("No se pudieron identificar los hablantes: quedan como Hablante A, B...")
+        return transcripcion
+    if not nombres:
+        log.info("Hablantes sin identificar: quedan como Hablante A, B...")
+        return transcripcion
+
+    log.info("Hablantes identificados en %.1f s: %s", time.perf_counter() - inicio,
+             ", ".join(f"{etiqueta}={nombre}" for etiqueta, nombre in nombres.items()))
+    return replace(
+        transcripcion,
+        texto=aplicar_nombres(transcripcion.texto, nombres),
+        texto_con_tiempos=aplicar_nombres(transcripcion.texto_con_tiempos, nombres),
+        hablantes_con_nombre=True,
+    )
+
+
 async def transcribir_con_respaldo(config: Configuracion, audio: bytes, extension: str) -> Transcripcion:
     """Usa TRANSCRIPCION_MODELO; si ese modelo ya no existe o no anda, prueba con el de respaldo."""
     try:
@@ -160,13 +186,18 @@ async def responder_audio(
     if not transcripcion.texto.strip():
         return RespuestaAudio(MENSAJE_VACIO)
 
-    # 3) Resumir con la skill de reuniones
+    proveedor = proveedor_ia()
+
+    # 3) Ponerle nombre a cada hablante ("Hablante A" -> "Laura"), si se puede deducir
+    if transcripcion.con_hablantes and config.identificar_hablantes:
+        transcripcion = await ponerles_nombre(proveedor, transcripcion)
+
+    # 4) Resumir con la skill de reuniones
     skills = cargar_skills(config.carpeta_skills)
     skill = skills.get(config.skill_audio) or skills.get(config.skill_por_defecto) or next(iter(skills.values()))
-    aclaracion = " (separada por hablante: A, B, C...)" if transcripcion.con_hablantes else ""
+    aclaracion = " (separada por hablante)" if transcripcion.con_hablantes else ""
     consulta = f"Transcripción de una reunión grabada en audio{aclaracion}:\n\n{transcripcion.texto}"
 
-    proveedor = proveedor_ia()
     inicio = time.perf_counter()
     respuesta = await proveedor.responder(consulta, skill.instrucciones, busqueda_web=skill.busqueda_web)
     log.info("SKILL: %s (audio) | IA (%s) respondió en %.1f s | tokens entrada=%d salida=%d",
@@ -180,7 +211,7 @@ async def responder_audio(
     if transcripcion.duracion_segundos:
         texto = f"🎙️ _Audio de {duracion_legible(transcripcion.duracion_segundos)}_\n\n{texto}"
 
-    # 4) La transcripción completa, según AUDIO_TRANSCRIPCION
+    # 5) La transcripción completa, según AUDIO_TRANSCRIPCION
     if config.audio_transcripcion == "mensaje":
         texto += f"\n\n*Transcripción:*\n{transcripcion.texto_con_tiempos or transcripcion.texto}"
         return RespuestaAudio(texto)

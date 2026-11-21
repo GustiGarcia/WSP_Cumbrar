@@ -6,7 +6,7 @@ Acta de reunión:
     - Resumen: el mismo que se manda por WhatsApp, pasado a formato Word
       (*negrita* -> negrita, _cursiva_ -> cursiva, "- " -> viñetas).
     - Transcripción completa: una línea por intervención, con el minuto en gris
-      y el hablante en negrita.
+      y el hablante en negrita (con su nombre real, si se pudo deducir).
 
 Plantilla: si existe plantillas/acta.docx (por ejemplo, con el logo y los colores
 de la consultora en el encabezado), el acta se arma sobre ese archivo.
@@ -27,8 +27,9 @@ GRIS = RGBColor(0x80, 0x80, 0x80)
 
 # Partes de una línea con formato de WhatsApp: *negrita* o _cursiva_
 PATRON_FORMATO = re.compile(r"(\*[^*\n]+\*|_[^_\n]+_)")
-# Línea de transcripción: "[01:15] Hablante B: texto"
-PATRON_INTERVENCION = re.compile(r"^(\[[\d:]+\]\s*)?(Hablante [^:]+:)\s*(.*)$")
+# Línea de transcripción: "[01:15] Hablante B: texto" o, con los nombres puestos, "[01:15] Laura: texto".
+# El nombre no puede tener comas ni puntos, para no confundir una frase común con un hablante.
+PATRON_INTERVENCION = re.compile(r"^(\[[\d:]+\]\s*)?([^:,.;!?\n]{1,40}:)\s*(.*)$")
 
 
 def agregar_texto_con_formato(parrafo, texto: str) -> None:
@@ -106,9 +107,9 @@ def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime 
     agregar_resumen(documento, resumen)
 
     documento.add_heading("Transcripción completa", level=1)
-    if transcripcion.con_hablantes:
+    if transcripcion.con_hablantes and not transcripcion.hablantes_con_nombre:
         nota = documento.add_paragraph()
-        run = nota.add_run("Los hablantes aparecen como A, B, C… En el resumen figuran por nombre si se presentaron.")
+        run = nota.add_run("Los hablantes aparecen como A, B, C…: no se pudo deducir el nombre de lo que se dijo.")
         run.italic = True
         run.font.color.rgb = GRIS
         run.font.size = Pt(9)

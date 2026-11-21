@@ -94,3 +94,21 @@ def test_el_flujo_de_audio_adjunta_el_word_por_defecto(monkeypatch):
     assert r.adjunto.mime == MIME_DOCX
     assert r.adjunto.nombre.startswith("acta_reunion_") and r.adjunto.nombre.endswith(".docx")
     assert "Acta de reunión" in [p.text for p in abrir(r.adjunto.contenido).paragraphs]
+
+
+def test_la_transcripcion_con_nombres_reales_mantiene_el_formato():
+    t = Transcripcion("Laura: Hola", True, 75.0, texto_con_tiempos="[01:05] Laura: Hola, arrancamos.",
+                      hablantes_con_nombre=True)
+    doc = abrir(crear_acta_docx(RESUMEN, t))
+    linea = next(p for p in doc.paragraphs if p.text.startswith("[01:05]"))
+    tiempo, hablante, dicho = linea.runs
+    assert hablante.text == "Laura: " and hablante.bold and dicho.text == "Hola, arrancamos."
+    # Con los nombres puestos no va la nota de "aparecen como A, B, C..."
+    assert not any("aparecen como A, B" in p.text for p in doc.paragraphs)
+
+
+def test_una_frase_con_coma_no_se_toma_como_hablante():
+    t = Transcripcion("x", False, 0, texto_con_tiempos="Hola, esto es: una prueba")
+    doc = abrir(crear_acta_docx(RESUMEN, t))
+    linea = next(p for p in doc.paragraphs if p.text.startswith("Hola, esto"))
+    assert len(linea.runs) == 1 and not linea.runs[0].bold
