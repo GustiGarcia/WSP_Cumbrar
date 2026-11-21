@@ -14,6 +14,7 @@ Es la versión "con código propio" del prototipo hecho en n8n.
 
 Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
 Decisiones pendientes (IA, número, pagos, alojamiento) con opciones y costos: [docs/DECISIONES.md](docs/DECISIONES.md).
+Comandos para levantar, reconstruir y probar, y el plan de pruebas a mano: [docs/COMANDOS.md](docs/COMANDOS.md).
 
 ---
 
@@ -59,6 +60,7 @@ data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
 tests/               tests con pytest
 docs/BITACORA.md     registro de trabajo, decisiones y pendientes
+docs/COMANDOS.md     comandos (Docker, ngrok, tests) y pruebas a mano por WhatsApp
 Dockerfile           receta de la imagen de Docker
 docker-compose.yml   cómo levantar el bot (y el túnel ngrok opcional) con Docker
 requirements.txt     dependencias para correr el bot
