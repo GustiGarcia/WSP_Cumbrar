@@ -66,6 +66,7 @@ class Configuracion(BaseSettings):
     transcripcion_modelo: str = "gpt-4o-transcribe-diarize"   # separa quién habló
     transcripcion_modelo_respaldo: str = "gpt-transcribe"     # si el principal falla o se da de baja
     identificar_hablantes: bool = True                        # "Hablante A" -> el nombre real, si se deduce
+    extraer_tareas: bool = True                               # tareas de la reunión + archivo .ics para el calendario
     skill_audio: str = "reunion"                              # skill que resume los audios
     # Cómo mandar la transcripción completa: docx = acta en Word (resumen + transcripción, editable),
     # txt = archivo de texto, mensaje = pegada debajo del resumen, no = solo el resumen. ("archivo" = txt)

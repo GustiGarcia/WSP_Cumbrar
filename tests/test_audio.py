@@ -3,7 +3,9 @@ Tests de los audios: parseo, descarga, transcripción y resumen.
 Nada llama a Meta ni a OpenAI de verdad: todo se simula.
 """
 import asyncio
+import io
 import json
+from datetime import date, timedelta
 from types import SimpleNamespace as Obj
 
 import httpx
@@ -194,6 +196,7 @@ def flujo(monkeypatch):
 
 def responder(flujo, mensaje=None, **cambios):
     _, proveedor, avisar = flujo
+    cambios.setdefault("extraer_tareas", False)  # las tareas se prueban aparte, con su propio proveedor
     return asyncio.run(audio.responder_audio(mensaje or mensaje_audio(), config(**cambios), lambda: proveedor, avisar))
 
 
@@ -209,7 +212,7 @@ def test_audio_avisa_transcribe_resume_y_adjunta_el_txt(flujo):
     assert "[00:00]" not in pregunta                  # a la IA va sin tiempos (gasta menos)
     assert busqueda_web is False                      # la skill de reuniones no busca en la web
 
-    adjunto = r.adjunto
+    adjunto = r.adjuntos[0]
     assert adjunto.mime == "text/plain" and adjunto.nombre.startswith("transcripcion_") and adjunto.nombre.endswith(".txt")
     contenido = adjunto.contenido.decode("utf-8-sig")
     assert "[01:05] Hablante B: soy Martín" in contenido
@@ -218,18 +221,18 @@ def test_audio_avisa_transcribe_resume_y_adjunta_el_txt(flujo):
 
 def test_transcripcion_pegada_en_el_mensaje(flujo):
     r = responder(flujo, audio_transcripcion="mensaje")
-    assert "*Transcripción:*\n[00:00] Hablante A: soy Laura" in r.texto and r.adjunto is None
+    assert "*Transcripción:*\n[00:00] Hablante A: soy Laura" in r.texto and r.adjuntos == []
 
 
 def test_solo_el_resumen(flujo):
     r = responder(flujo, audio_transcripcion="no")
-    assert "Transcripción" not in r.texto and r.adjunto is None
+    assert "Transcripción" not in r.texto and r.adjuntos == []
 
 
 def test_formato_no_soportado_responde_sin_descargar(flujo):
     avisos = flujo[0]
     r = responder(flujo, mensaje=mensaje_audio("audio/amr"))
-    assert r.texto == audio.MENSAJE_FORMATO and r.adjunto is None and avisos == []
+    assert r.texto == audio.MENSAJE_FORMATO and r.adjuntos == [] and avisos == []
 
 
 def test_sin_clave_de_openai_avisa(flujo):
@@ -308,3 +311,65 @@ def test_sube_el_archivo_y_lo_manda_como_documento(monkeypatch):
     assert cuerpo["type"] == "document"
     assert cuerpo["document"] == {"id": "MEDIA_TXT", "filename": "transcripcion.txt", "caption": "Leyenda"}
     assert cuerpo["to"] == "5492613469521"
+
+
+# ---------- Tareas de la reunión y archivo de calendario ----------
+
+EN_TRES_DIAS = (date.today() + timedelta(days=3)).isoformat()
+
+
+class ProveedorConTareas:
+    """Responde según para qué se lo llame: resumen, hablantes o tareas."""
+    nombre = "falso"
+
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        if "tareas pendientes" in instrucciones:
+            return RespuestaIA(texto='[{"titulo": "Mandar la propuesta", "responsable": "Martín",'
+                                     f' "fecha": "{EN_TRES_DIAS}"}}]')
+        if "nombres de las personas" in instrucciones:
+            return RespuestaIA(texto="{}")
+        return RespuestaIA(texto="*Resumen de reunión*")
+
+
+def responder_con(flujo, proveedor, **cambios):
+    _, _, avisar = flujo
+    return asyncio.run(audio.responder_audio(mensaje_audio(), config(**cambios), lambda: proveedor, avisar))
+
+
+def test_el_audio_suma_las_tareas_y_el_archivo_de_calendario(flujo):
+    r = responder_con(flujo, ProveedorConTareas(), extraer_tareas=True, audio_transcripcion="docx")
+
+    assert "*📅 Tareas detectadas*" in r.texto
+    assert "1. Martín — Mandar la propuesta" in r.texto
+
+    nombres = [a.nombre for a in r.adjuntos]
+    assert nombres[0].startswith("acta_reunion_") and nombres[0].endswith(".docx")  # el acta va primero
+    assert nombres[1].startswith("tareas_") and nombres[1].endswith(".ics")
+    assert b"BEGIN:VCALENDAR" in r.adjuntos[1].contenido
+    # Meta no acepta text/calendar al subir: el archivo se declara como texto (ver app/tareas.py).
+    assert r.adjuntos[1].mime == "text/plain"
+
+
+def test_las_tareas_tambien_van_en_el_acta_de_word(flujo):
+    from docx import Document
+    r = responder_con(flujo, ProveedorConTareas(), extraer_tareas=True, audio_transcripcion="docx")
+
+    documento = Document(io.BytesIO(r.adjuntos[0].contenido))
+    assert "Tareas" in [p.text for p in documento.paragraphs]
+    filas = [[c.text for c in fila.cells] for fila in documento.tables[0].rows]
+    assert filas[0] == ["Tarea", "Responsable", "Para cuándo"]
+    assert filas[1][0] == "Mandar la propuesta" and filas[1][1] == "Martín"
+
+
+def test_si_falla_la_extraccion_de_tareas_el_resumen_se_manda_igual(flujo):
+    class ProveedorQueFallaEnTareas:
+        nombre = "falso"
+
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+            if "tareas pendientes" in instrucciones:
+                raise RuntimeError("se agotó la cuota")
+            return RespuestaIA(texto="*Resumen de reunión*")
+
+    r = responder_con(flujo, ProveedorQueFallaEnTareas(), extraer_tareas=True, audio_transcripcion="no")
+    assert "*Resumen de reunión*" in r.texto
+    assert "Tareas detectadas" not in r.texto and r.adjuntos == []

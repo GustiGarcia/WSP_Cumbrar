@@ -91,9 +91,9 @@ def test_el_flujo_de_audio_adjunta_el_word_por_defecto(monkeypatch):
 
     r = asyncio.run(audio.responder_audio(mensaje, config, lambda: Proveedor(), avisar))
 
-    assert r.adjunto.mime == MIME_DOCX
-    assert r.adjunto.nombre.startswith("acta_reunion_") and r.adjunto.nombre.endswith(".docx")
-    assert "Acta de reunión" in [p.text for p in abrir(r.adjunto.contenido).paragraphs]
+    assert r.adjuntos[0].mime == MIME_DOCX
+    assert r.adjuntos[0].nombre.startswith("acta_reunion_") and r.adjuntos[0].nombre.endswith(".docx")
+    assert "Acta de reunión" in [p.text for p in abrir(r.adjuntos[0].contenido).paragraphs]
 
 
 def test_la_transcripcion_con_nombres_reales_mantiene_el_formato():

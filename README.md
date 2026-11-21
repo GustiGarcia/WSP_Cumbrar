@@ -308,7 +308,10 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
    como "Hablante A".
 4. Le pasa la transcripción a la skill `reunion` y manda el resumen: participantes, temas, decisiones,
    tareas con responsable y fecha, y próximos pasos.
-5. Manda un **acta de reunión en Word** con el resumen y la transcripción completa (ver `AUDIO_TRANSCRIPCION` abajo).
+5. Con `EXTRAER_TAREAS=true`, saca **las tareas** de la reunión y manda un **archivo de calendario**
+   (ver "Tareas al calendario" abajo).
+6. Manda un **acta de reunión en Word** con el resumen, las tareas y la transcripción completa
+   (ver `AUDIO_TRANSCRIPCION` abajo).
 
 | Detalle | |
 |---|---|
@@ -324,7 +327,7 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 
 | Valor | Qué manda |
 |---|---|
-| `docx` (por defecto) | El resumen y, después, un **acta de reunión en Word (`.docx`) editable**: fecha, duración, el resumen (con negritas y viñetas) y la transcripción completa con el minuto en gris y el hablante en negrita. Ejemplo: [docs/ejemplos/acta_reunion_ejemplo.docx](docs/ejemplos/acta_reunion_ejemplo.docx) |
+| `docx` (por defecto) | El resumen y, después, un **acta de reunión en Word (`.docx`) editable**: fecha, duración, el resumen (con negritas y viñetas), la tabla de tareas y la transcripción completa con el minuto en gris y el hablante en negrita. Ejemplo: [docs/ejemplos/acta_reunion_ejemplo.docx](docs/ejemplos/acta_reunion_ejemplo.docx) |
 | `txt` | El resumen y un **`.txt`** con la transcripción completa (`[01:15] Hablante B: ...`) |
 | `mensaje` | La transcripción pegada debajo del resumen (en varios mensajes si es larga) |
 | `no` | Solo el resumen |
@@ -332,6 +335,44 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 El acta se arma con `python-docx` (`app/documentos.py`). Si existe `plantillas/acta.docx` (por ejemplo con el logo
 de la consultora en el encabezado), el acta se arma sobre esa plantilla. El archivo se sube a Meta
 (`POST /{phone_number_id}/media`) y se manda como documento (`enviar_documento` en `app/whatsapp_client.py`). Se guarda en UTF-8 con marca, para que los acentos se vean bien en el Bloc de notas.
+
+### Tareas al calendario
+
+Con `EXTRAER_TAREAS=true` (por defecto), después del resumen se le hace a la IA **una segunda consulta corta**
+que devuelve las tareas como datos, no como texto (`app/tareas.py`):
+
+```json
+[{"titulo": "Mandar la propuesta económica", "responsable": "Martín", "fecha": "2026-11-27", "hora": null}]
+```
+
+A la consulta se le dice **qué día es hoy**, así la IA resuelve las fechas habladas ("el viernes",
+"la semana que viene"). Las fechas que caen fuera de la ventana razonable (de ayer a un año) se descartan
+y la tarea queda "sin fecha", para que un año mal puesto por la IA no termine en el calendario.
+
+Con esas tareas se arman tres cosas:
+
+1. **La lista en el mensaje de WhatsApp**, con la fecha de cada una a la vista para poder revisarla:
+   `1. Martín — Mandar la propuesta económica — vie 27/11`
+2. **La tabla de tareas en el acta de Word** (tarea, responsable, para cuándo).
+3. **Un archivo `.ics`** que se toca en WhatsApp y se agrega a Google Calendar, Outlook o el calendario
+   del teléfono. Ejemplo: [docs/ejemplos/tareas_ejemplo.ics](docs/ejemplos/tareas_ejemplo.ics)
+
+**El bot no agenda nada por su cuenta**: manda el archivo y la persona decide si lo agrega. Es a propósito,
+porque la IA se puede equivocar con una fecha hablada.
+
+| Detalle | |
+|---|---|
+| Por qué `.ics` y no la API de Google Calendar | El `.ics` es un formato estándar (RFC 5545): no hay que conectar el bot a ningún calendario, ni credenciales, ni decidir de quién es el calendario. Funciona igual con Google, Outlook y iPhone |
+| Tipo del archivo | El tipo real de un `.ics` es `text/calendar`, pero **Meta lo rechaza** al subir documentos (error 100). El mismo archivo declarado como `text/plain` sí lo acepta, y el teléfono elige la app por la extensión `.ics`. Comprobado contra la Graph API el 20/11/2026 |
+| Tareas sin fecha | Van en el mensaje y en el acta, pero no en el `.ics` (no hay día donde ponerlas). El mensaje lo avisa |
+| Hora | Si en la reunión se dice una hora, el evento dura 1 hora; si no, es un evento de todo el día |
+| Si la IA falla | Se manda el resumen igual, sin tareas (`sacar_tareas` en `app/audio.py`) |
+| Costo | Una consulta corta extra por audio, sin búsqueda web |
+
+El archivo se escribe a mano (son unas pocas líneas de texto con formato fijo) para no agregar dependencias.
+Lo único delicado del formato: las líneas van separadas por `
+`, no pueden pasar de 75 bytes (si pasan se
+cortan y la siguiente empieza con un espacio) y hay que escapar la coma, el punto y coma y la barra.
 
 ### Fuentes reales
 

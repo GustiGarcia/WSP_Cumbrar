@@ -6,7 +6,8 @@ Flujo:
     2. Descargar el audio de Meta.
     3. Transcribirlo con OpenAI (con "quién habló" si el modelo lo soporta).
     4. Pasarle la transcripción a la skill de reuniones (SKILL_AUDIO, por defecto "reunion").
-    5. Devolver el resumen y, según AUDIO_TRANSCRIPCION:
+    5. Sacar las tareas (EXTRAER_TAREAS) y armar un .ics para agregarlas al calendario.
+    6. Devolver el resumen y, según AUDIO_TRANSCRIPCION:
          docx    -> un acta en Word editable: resumen + transcripción completa
          txt     -> la transcripción completa en un .txt (con quién habló y en qué minuto)
          mensaje -> la transcripción pegada debajo del resumen
@@ -16,7 +17,7 @@ El audio no se guarda: se procesa en memoria y se descarta.
 """
 import logging
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Awaitable, Callable
 
@@ -29,6 +30,7 @@ from app.ia.base import ProveedorIA, formatear_para_whatsapp
 from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir
 from app.meta_parser import MensajeEntrante
 from app.skills import cargar_skills
+from app.tareas import MIME_ICS, Tarea, crear_ics, extraer_tareas, texto_tareas
 from app.whatsapp_client import ErrorDescarga, descargar_media
 
 log = logging.getLogger(__name__)
@@ -55,8 +57,8 @@ class Adjunto:
 
 @dataclass
 class RespuestaAudio:
-    texto: str                       # el mensaje (resumen, o un aviso si algo falló)
-    adjunto: Adjunto | None = None   # la transcripción en .txt, si corresponde
+    texto: str                                      # el mensaje (resumen, o un aviso si algo falló)
+    adjuntos: list[Adjunto] = field(default_factory=list)  # el acta y el archivo de calendario
 
 
 def duracion_legible(segundos: float) -> str:
@@ -93,16 +95,47 @@ def armar_archivo_transcripcion(transcripcion: Transcripcion, ahora: datetime | 
     )
 
 
-def armar_acta_word(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None) -> Adjunto:
-    """El acta de reunión en Word (.docx): resumen + transcripción completa, para editar y compartir."""
+def armar_acta_word(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None,
+                    tareas: list[Tarea] | None = None) -> Adjunto:
+    """El acta de reunión en Word (.docx): resumen + tareas + transcripción, para editar y compartir."""
     ahora = ahora or datetime.now()
     duracion = duracion_legible(transcripcion.duracion_segundos) if transcripcion.duracion_segundos else ""
     return Adjunto(
         nombre=f"acta_reunion_{ahora.strftime('%Y-%m-%d_%H%M')}.docx",
-        contenido=crear_acta_docx(resumen, transcripcion, ahora, duracion),
+        contenido=crear_acta_docx(resumen, transcripcion, ahora, duracion, tareas),
         mime=MIME_DOCX,
         leyenda="📄 Acta de reunión (Word, editable): resumen + transcripción completa",
     )
+
+
+def armar_archivo_calendario(tareas: list[Tarea], ahora: datetime | None = None) -> Adjunto | None:
+    """
+    El .ics con las tareas que tienen fecha, para agregarlas al calendario.
+    Devuelve None si ninguna tarea tiene fecha (no hay nada que agendar).
+    """
+    ahora = ahora or datetime.now()
+    contenido = crear_ics(tareas, ahora)
+    if not contenido:
+        return None
+    return Adjunto(
+        nombre=f"tareas_{ahora.strftime('%Y-%m-%d_%H%M')}.ics",
+        contenido=contenido,
+        mime=MIME_ICS,
+        leyenda="📅 Tareas para el calendario: tocá el archivo y elegí agregarlas",
+    )
+
+
+async def sacar_tareas(proveedor: ProveedorIA, transcripcion: Transcripcion) -> list[Tarea]:
+    """Las tareas de la reunión. Si la IA falla, devuelve [] y el resumen se manda igual."""
+    inicio = time.perf_counter()
+    try:
+        tareas = await extraer_tareas(proveedor, transcripcion.texto)
+    except Exception:
+        log.exception("No se pudieron extraer las tareas: el resumen se manda sin ellas")
+        return []
+    log.info("Tareas detectadas en %.1f s: %d (%d con fecha)", time.perf_counter() - inicio,
+             len(tareas), sum(1 for tarea in tareas if tarea.fecha))
+    return tareas
 
 
 async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) -> Transcripcion:
@@ -151,7 +184,7 @@ async def responder_audio(
     recordar: Callable[[str, str, str], None] | None = None,
 ) -> RespuestaAudio:
     """
-    Devuelve el mensaje a enviar y, si corresponde, el .txt de la transcripción.
+    Devuelve el mensaje a enviar y los archivos que van después (el acta y el calendario).
     Los errores esperables se responden con un mensaje claro.
     recordar(skill, pregunta, respuesta): guarda el resumen en la memoria de la conversación,
     así después se puede seguir preguntando sobre esa reunión.
@@ -211,12 +244,23 @@ async def responder_audio(
     if transcripcion.duracion_segundos:
         texto = f"🎙️ _Audio de {duracion_legible(transcripcion.duracion_segundos)}_\n\n{texto}"
 
-    # 5) La transcripción completa, según AUDIO_TRANSCRIPCION
+    # 5) Las tareas de la reunión y el archivo para agregarlas al calendario
+    tareas: list[Tarea] = []
+    adjuntos: list[Adjunto] = []
+    if config.extraer_tareas:
+        tareas = await sacar_tareas(proveedor, transcripcion)
+        if tareas:
+            texto += "\n\n" + texto_tareas(tareas)
+            calendario = armar_archivo_calendario(tareas)
+            if calendario:
+                adjuntos.append(calendario)
+
+    # 6) La transcripción completa, según AUDIO_TRANSCRIPCION (va primero: es el documento principal)
     if config.audio_transcripcion == "mensaje":
         texto += f"\n\n*Transcripción:*\n{transcripcion.texto_con_tiempos or transcripcion.texto}"
-        return RespuestaAudio(texto)
-    if config.audio_transcripcion == "docx":
-        return RespuestaAudio(texto, armar_acta_word(formatear_para_whatsapp(respuesta), transcripcion))
-    if config.audio_transcripcion in ("txt", "archivo"):
-        return RespuestaAudio(texto, armar_archivo_transcripcion(transcripcion))
-    return RespuestaAudio(texto)
+    elif config.audio_transcripcion == "docx":
+        adjuntos.insert(0, armar_acta_word(formatear_para_whatsapp(respuesta), transcripcion, tareas=tareas))
+    elif config.audio_transcripcion in ("txt", "archivo"):
+        adjuntos.insert(0, armar_archivo_transcripcion(transcripcion))
+
+    return RespuestaAudio(texto, adjuntos)

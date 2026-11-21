@@ -190,7 +190,8 @@ proveedor, la conexión la programamos nosotros. Las herramientas se escriben un
 |---|---|---|
 | 5 | ✅ Memoria de conversación (hecha el 20/11) · Sistema de herramientas (pendiente) | Base de todo lo demás |
 | 6 | ✅ Audios de WhatsApp → transcripción y resumen de reunión (hecho el 20/11) | Muy útil y no necesita permisos de Google |
-| 7 | Google Calendar: consultar y crear eventos con confirmación | Necesita la cuenta de servicio y el calendario compartido |
+| 6.5 | ✅ Tareas de la reunión en un archivo `.ics` (hecho el 20/11) | Sirve para cualquier calendario y no necesita credenciales |
+| 7 | Google Calendar: consultar y crear eventos **solos**, sin tocar el archivo | Necesita la cuenta de servicio y el calendario compartido. Decidir **de quién es el calendario**: uno compartido de la consultora (simple) o el personal de cada uno (OAuth por persona, bastante más trabajo) |
 | 8 | Google Drive: buscar y resumir documentos (solo lectura) | Igual que el calendario |
 | 9 | Autorizados en Sheets, base de datos y pedidos de la consultora | Mejoras |
 

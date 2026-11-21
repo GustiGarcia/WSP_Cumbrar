@@ -226,7 +226,7 @@ def test_audio_manda_el_resumen_y_despues_el_archivo(config_ia, enviados, monkey
     orden = []
 
     async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
-        return RespuestaAudio("Resumen", Adjunto("transcripcion.txt", b"texto", "text/plain", "Leyenda"))
+        return RespuestaAudio("Resumen", [Adjunto("transcripcion.txt", b"texto", "text/plain", "Leyenda")])
 
     async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
         orden.append(("texto", texto))
@@ -249,7 +249,7 @@ def test_si_falla_el_archivo_avisa_con_un_mensaje(config_ia, monkeypatch):
     textos = []
 
     async def responder_audio_falso(mensaje, config, proveedor_ia, avisar, recordar=None):
-        return RespuestaAudio("Resumen", Adjunto("t.txt", b"x", "text/plain"))
+        return RespuestaAudio("Resumen", [Adjunto("t.txt", b"x", "text/plain")])
 
     async def enviar_texto_falso(config, numero, texto, formato_preferido=None):
         textos.append(texto)

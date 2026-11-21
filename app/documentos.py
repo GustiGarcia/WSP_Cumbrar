@@ -5,6 +5,7 @@ Acta de reunión:
     - Título, fecha, duración y aviso de "generado automáticamente: revisar".
     - Resumen: el mismo que se manda por WhatsApp, pasado a formato Word
       (*negrita* -> negrita, _cursiva_ -> cursiva, "- " -> viñetas).
+    - Tareas: una tabla con qué hay que hacer, quién y para cuándo.
     - Transcripción completa: una línea por intervención, con el minuto en gris
       y el hablante en negrita (con su nombre real, si se pudo deducir).
 
@@ -20,6 +21,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 
 from app.ia.transcripcion import Transcripcion
+from app.tareas import Tarea, fecha_legible
 
 RUTA_PLANTILLA = Path("plantillas/acta.docx")
 MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -82,8 +84,22 @@ def agregar_transcripcion(documento, texto: str) -> None:
         parrafo.add_run(dicho)
 
 
+def agregar_tareas(documento, tareas: list[Tarea]) -> None:
+    """Una tabla con las tareas: qué, quién y para cuándo."""
+    tabla = documento.add_table(rows=1, cols=3)
+    tabla.style = "Table Grid"
+    for celda, titulo in zip(tabla.rows[0].cells, ("Tarea", "Responsable", "Para cuándo")):
+        celda.paragraphs[0].add_run(titulo).bold = True
+
+    for tarea in tareas:
+        celdas = tabla.add_row().cells
+        celdas[0].text = tarea.titulo
+        celdas[1].text = tarea.responsable or "No mencionado"
+        celdas[2].text = fecha_legible(tarea.fecha, tarea.hora)
+
+
 def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None,
-                    duracion: str = "") -> bytes:
+                    duracion: str = "", tareas: list[Tarea] | None = None) -> bytes:
     """Arma el acta y devuelve el archivo .docx como bytes (listo para mandar por WhatsApp)."""
     ahora = ahora or datetime.now()
     documento = Document(str(RUTA_PLANTILLA)) if RUTA_PLANTILLA.is_file() else Document()
@@ -105,6 +121,10 @@ def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime 
 
     documento.add_heading("Resumen", level=1)
     agregar_resumen(documento, resumen)
+
+    if tareas:
+        documento.add_heading("Tareas", level=1)
+        agregar_tareas(documento, tareas)
 
     documento.add_heading("Transcripción completa", level=1)
     if transcripcion.con_hablantes and not transcripcion.hablantes_con_nombre:

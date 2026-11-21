@@ -207,6 +207,31 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Prueba real:** "A=Laura, B=Martín" en 2,6 s; el acta quedó con los nombres en negrita y los minutos.
   174 tests.
 
+### 20/11/2026: Tareas de la reunión al calendario (.ics)
+
+- Pedido: que las tareas de la reunión se puedan agendar. De las cuatro opciones (archivo `.ics`,
+  Google Calendar con cuenta de servicio, el calendario personal de cada uno con OAuth, u Outlook),
+  se eligió el **`.ics`**: no necesita credenciales ni decidir de quién es el calendario, y funciona
+  igual con Google, Outlook y el calendario del teléfono.
+- `app/tareas.py`: después del resumen, una segunda consulta corta devuelve las tareas en JSON
+  (`titulo`, `responsable`, `fecha`, `hora`). A la IA se le dice qué día es hoy, así resuelve
+  "el viernes" o "la semana que viene". Las fechas fuera de la ventana de ayer a un año se descartan.
+- Con las tareas se arma: la lista en el mensaje de WhatsApp, la tabla de tareas en el acta de Word
+  y el archivo `.ics`. El archivo se escribe a mano (RFC 5545) para no agregar dependencias.
+- **El bot no agenda nada solo:** manda el archivo y la persona decide. A propósito, porque la IA se
+  puede equivocar con una fecha hablada.
+- `RespuestaAudio` ahora lleva una **lista** de adjuntos (acta + calendario) en vez de uno solo.
+- **Problema y solución:** Meta **rechaza** `text/calendar` al subir documentos (error 100, con la lista
+  de tipos aceptados). El mismo archivo declarado como `text/plain` lo acepta, y el teléfono elige la app
+  por la extensión `.ics`. Comprobado contra la Graph API.
+- **Prueba real:** con la transcripción del acta de ejemplo, OpenAI detectó "Mandar la propuesta económica
+  — Martín — el viernes" y lo resolvió como **27/11/2026** (correcto). Ejemplos en
+  `docs/ejemplos/tareas_ejemplo.ics` y `docs/ejemplos/acta_reunion_ejemplo.docx`. 198 tests.
+- **Falta probarlo en el teléfono:** que WhatsApp ofrezca abrir el `.ics` con el calendario (no está
+  garantizado: depende del teléfono).
+- Observado: la IA no tomó como tarea "propongo empezar la auditoría el primero de diciembre", porque es
+  una propuesta y no un compromiso. Es lo que pide el prompt, pero conviene mirarlo en reuniones reales.
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//DuE Consultora//Asistente de WhatsApp//ES
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:24ba77af-f8ba-47af-98cf-d91099c0e744@due-asistente
+DTSTAMP:20261121T022730Z
+SUMMARY:Mandar la propuesta económica
+DTSTART;VALUE=DATE:20261127
+DTEND;VALUE=DATE:20261128
+DESCRIPTION:Responsable: Martín\nTarea detectada automáticamente en una r
+ eunión. Revisar antes de darla por cierta.
+END:VEVENT
+END:VCALENDAR
