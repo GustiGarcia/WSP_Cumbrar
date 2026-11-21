@@ -7,7 +7,8 @@ Flujo:
     3. Transcribirlo con OpenAI (con "quién habló" si el modelo lo soporta).
     4. Pasarle la transcripción a la skill de reuniones (SKILL_AUDIO, por defecto "reunion").
     5. Devolver el resumen y, según AUDIO_TRANSCRIPCION:
-         archivo -> la transcripción completa en un .txt (con quién habló y en qué minuto)
+         docx    -> un acta en Word editable: resumen + transcripción completa
+         txt     -> la transcripción completa en un .txt (con quién habló y en qué minuto)
          mensaje -> la transcripción pegada debajo del resumen
          no      -> solo el resumen
 
@@ -22,6 +23,7 @@ from typing import Awaitable, Callable
 import openai
 
 from app.config import Configuracion
+from app.documentos import MIME_DOCX, crear_acta_docx
 from app.ia.base import ProveedorIA, formatear_para_whatsapp
 from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir
 from app.meta_parser import MensajeEntrante
@@ -87,6 +89,18 @@ def armar_archivo_transcripcion(transcripcion: Transcripcion, ahora: datetime | 
         contenido="\n".join(lineas).encode("utf-8-sig"),
         mime="text/plain",
         leyenda="📄 Transcripción completa",
+    )
+
+
+def armar_acta_word(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None) -> Adjunto:
+    """El acta de reunión en Word (.docx): resumen + transcripción completa, para editar y compartir."""
+    ahora = ahora or datetime.now()
+    duracion = duracion_legible(transcripcion.duracion_segundos) if transcripcion.duracion_segundos else ""
+    return Adjunto(
+        nombre=f"acta_reunion_{ahora.strftime('%Y-%m-%d_%H%M')}.docx",
+        contenido=crear_acta_docx(resumen, transcripcion, ahora, duracion),
+        mime=MIME_DOCX,
+        leyenda="📄 Acta de reunión (Word, editable): resumen + transcripción completa",
     )
 
 
@@ -170,6 +184,8 @@ async def responder_audio(
     if config.audio_transcripcion == "mensaje":
         texto += f"\n\n*Transcripción:*\n{transcripcion.texto_con_tiempos or transcripcion.texto}"
         return RespuestaAudio(texto)
-    if config.audio_transcripcion == "archivo":
+    if config.audio_transcripcion == "docx":
+        return RespuestaAudio(texto, armar_acta_word(formatear_para_whatsapp(respuesta), transcripcion))
+    if config.audio_transcripcion in ("txt", "archivo"):
         return RespuestaAudio(texto, armar_archivo_transcripcion(transcripcion))
     return RespuestaAudio(texto)

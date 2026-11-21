@@ -305,7 +305,7 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 3. Lo transcribe con OpenAI (`app/ia/transcripcion.py`) **separando quién habló** (Hablante A, B…).
 4. Le pasa la transcripción a la skill `reunion` y manda el resumen: participantes, temas, decisiones,
    tareas con responsable y fecha, y próximos pasos.
-5. Manda la transcripción completa en un **archivo `.txt`** (ver `AUDIO_TRANSCRIPCION` abajo).
+5. Manda un **acta de reunión en Word** con el resumen y la transcripción completa (ver `AUDIO_TRANSCRIPCION` abajo).
 
 | Detalle | |
 |---|---|
@@ -320,12 +320,14 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 
 | Valor | Qué manda |
 |---|---|
-| `archivo` (por defecto) | El resumen y, después, un **`.txt`** con la transcripción completa: fecha, duración y cada intervención con su minuto y hablante (`[01:15] Hablante B: ...`) |
+| `docx` (por defecto) | El resumen y, después, un **acta de reunión en Word (`.docx`) editable**: fecha, duración, el resumen (con negritas y viñetas) y la transcripción completa con el minuto en gris y el hablante en negrita. Ejemplo: [docs/ejemplos/acta_reunion_ejemplo.docx](docs/ejemplos/acta_reunion_ejemplo.docx) |
+| `txt` | El resumen y un **`.txt`** con la transcripción completa (`[01:15] Hablante B: ...`) |
 | `mensaje` | La transcripción pegada debajo del resumen (en varios mensajes si es larga) |
 | `no` | Solo el resumen |
 
-El `.txt` se sube a Meta (`POST /{phone_number_id}/media`) y se manda como documento (`enviar_documento` en
-`app/whatsapp_client.py`). Se guarda en UTF-8 con marca, para que los acentos se vean bien en el Bloc de notas.
+El acta se arma con `python-docx` (`app/documentos.py`). Si existe `plantillas/acta.docx` (por ejemplo con el logo
+de la consultora en el encabezado), el acta se arma sobre esa plantilla. El archivo se sube a Meta
+(`POST /{phone_number_id}/media`) y se manda como documento (`enviar_documento` en `app/whatsapp_client.py`). Se guarda en UTF-8 con marca, para que los acentos se vean bien en el Bloc de notas.
 
 ### Fuentes reales
 

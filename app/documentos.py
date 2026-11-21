@@ -1,0 +1,119 @@
+"""
+Documentos Word (.docx) generados por el bot, con la librería python-docx.
+
+Acta de reunión:
+    - Título, fecha, duración y aviso de "generado automáticamente: revisar".
+    - Resumen: el mismo que se manda por WhatsApp, pasado a formato Word
+      (*negrita* -> negrita, _cursiva_ -> cursiva, "- " -> viñetas).
+    - Transcripción completa: una línea por intervención, con el minuto en gris
+      y el hablante en negrita.
+
+Plantilla: si existe plantillas/acta.docx (por ejemplo, con el logo y los colores
+de la consultora en el encabezado), el acta se arma sobre ese archivo.
+"""
+import io
+import re
+from datetime import datetime
+from pathlib import Path
+
+from docx import Document
+from docx.shared import Pt, RGBColor
+
+from app.ia.transcripcion import Transcripcion
+
+RUTA_PLANTILLA = Path("plantillas/acta.docx")
+MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+GRIS = RGBColor(0x80, 0x80, 0x80)
+
+# Partes de una línea con formato de WhatsApp: *negrita* o _cursiva_
+PATRON_FORMATO = re.compile(r"(\*[^*\n]+\*|_[^_\n]+_)")
+# Línea de transcripción: "[01:15] Hablante B: texto"
+PATRON_INTERVENCION = re.compile(r"^(\[[\d:]+\]\s*)?(Hablante [^:]+:)\s*(.*)$")
+
+
+def agregar_texto_con_formato(parrafo, texto: str) -> None:
+    """Agrega el texto al párrafo respetando *negrita* y _cursiva_ de WhatsApp."""
+    for parte in PATRON_FORMATO.split(texto):
+        if not parte:
+            continue
+        if len(parte) > 2 and parte.startswith("*") and parte.endswith("*"):
+            parrafo.add_run(parte[1:-1]).bold = True
+        elif len(parte) > 2 and parte.startswith("_") and parte.endswith("_"):
+            parrafo.add_run(parte[1:-1]).italic = True
+        else:
+            parrafo.add_run(parte)
+
+
+def agregar_resumen(documento, resumen: str) -> None:
+    """Pasa el resumen (formato WhatsApp) a párrafos de Word."""
+    for linea in resumen.splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        # Una línea que es solo "*Título*" -> subtítulo (salvo "Resumen de reunión": ya hay un título "Resumen")
+        if linea.startswith("*") and linea.endswith("*") and linea.count("*") == 2:
+            titulo = linea.strip("*").rstrip(":")
+            if titulo.lower() != "resumen de reunión":
+                documento.add_heading(titulo, level=2)
+        elif linea.startswith(("- ", "• ")):
+            agregar_texto_con_formato(documento.add_paragraph(style="List Bullet"), linea[2:])
+        else:
+            agregar_texto_con_formato(documento.add_paragraph(), linea)
+
+
+def agregar_transcripcion(documento, texto: str) -> None:
+    """Una línea por intervención: minuto en gris, hablante en negrita."""
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        parrafo = documento.add_paragraph()
+        partes = PATRON_INTERVENCION.match(linea)
+        if not partes:
+            parrafo.add_run(linea)
+            continue
+        tiempo, hablante, dicho = partes.groups()
+        if tiempo:
+            run = parrafo.add_run(tiempo.strip() + " ")
+            run.font.color.rgb = GRIS
+            run.font.size = Pt(9)
+        parrafo.add_run(hablante + " ").bold = True
+        parrafo.add_run(dicho)
+
+
+def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None,
+                    duracion: str = "") -> bytes:
+    """Arma el acta y devuelve el archivo .docx como bytes (listo para mandar por WhatsApp)."""
+    ahora = ahora or datetime.now()
+    documento = Document(str(RUTA_PLANTILLA)) if RUTA_PLANTILLA.is_file() else Document()
+
+    documento.add_heading("Acta de reunión", level=0)
+
+    datos = documento.add_paragraph()
+    datos.add_run("Fecha: ").bold = True
+    datos.add_run(ahora.strftime("%d/%m/%Y %H:%M"))
+    if duracion:
+        datos.add_run("    Duración: ").bold = True
+        datos.add_run(duracion)
+
+    aviso = documento.add_paragraph()
+    run = aviso.add_run("Generado automáticamente a partir de un audio. Revisar antes de compartir.")
+    run.italic = True
+    run.font.color.rgb = GRIS
+    run.font.size = Pt(9)
+
+    documento.add_heading("Resumen", level=1)
+    agregar_resumen(documento, resumen)
+
+    documento.add_heading("Transcripción completa", level=1)
+    if transcripcion.con_hablantes:
+        nota = documento.add_paragraph()
+        run = nota.add_run("Los hablantes aparecen como A, B, C… En el resumen figuran por nombre si se presentaron.")
+        run.italic = True
+        run.font.color.rgb = GRIS
+        run.font.size = Pt(9)
+    agregar_transcripcion(documento, transcripcion.texto_con_tiempos or transcripcion.texto)
+
+    salida = io.BytesIO()
+    documento.save(salida)
+    return salida.getvalue()

@@ -1,0 +1,96 @@
+"""Tests del acta de reunión en Word (.docx)."""
+import asyncio
+import io
+from datetime import datetime
+
+from docx import Document
+
+from app.documentos import MIME_DOCX, agregar_texto_con_formato, crear_acta_docx
+from app.ia.transcripcion import Transcripcion
+
+RESUMEN = "\n".join([
+    "*Resumen de reunión*",
+    "*Participantes:* Laura y Martín.",
+    "*Tareas:*",
+    "- Enviar la propuesta — Martín — viernes",
+    "_Nota en cursiva_",
+])
+TRANSCRIPCION = Transcripcion(
+    "Hablante A: Hola", True, 75.0,
+    texto_con_tiempos="[00:00] Hablante A: Hola, soy Laura.\n[01:05] Hablante B: Soy Martín.",
+)
+
+
+def abrir(contenido: bytes):
+    return Document(io.BytesIO(contenido))
+
+
+def test_el_acta_tiene_titulo_resumen_y_transcripcion():
+    doc = abrir(crear_acta_docx(RESUMEN, TRANSCRIPCION, datetime(2026, 11, 20, 18, 45), "1 min"))
+    textos = [p.text for p in doc.paragraphs]
+
+    assert textos[0] == "Acta de reunión"
+    assert "Fecha: 20/11/2026 18:45    Duración: 1 min" in textos
+    assert "Resumen" in textos and "Transcripción completa" in textos
+    assert "Resumen de reunión" not in textos            # no repite el título
+    assert "Tareas" in textos                            # "*Tareas:*" pasa a subtítulo
+    assert "[00:00] Hablante A: Hola, soy Laura." in textos
+
+
+def test_formato_de_whatsapp_pasa_a_word():
+    doc = abrir(crear_acta_docx(RESUMEN, TRANSCRIPCION))
+    participantes = next(p for p in doc.paragraphs if p.text.startswith("Participantes:"))
+    assert participantes.runs[0].bold and participantes.runs[0].text == "Participantes:"
+    viñeta = next(p for p in doc.paragraphs if p.text.startswith("Enviar la propuesta"))
+    assert viñeta.style.name == "List Bullet"
+    cursiva = next(p for p in doc.paragraphs if p.text == "Nota en cursiva")
+    assert cursiva.runs[0].italic
+
+
+def test_en_la_transcripcion_el_hablante_va_en_negrita():
+    doc = abrir(crear_acta_docx(RESUMEN, TRANSCRIPCION))
+    linea = next(p for p in doc.paragraphs if p.text.startswith("[01:05]"))
+    tiempo, hablante, dicho = linea.runs
+    assert hablante.text == "Hablante B: " and hablante.bold
+    assert dicho.text == "Soy Martín." and not dicho.bold
+
+
+def test_texto_sin_formato_queda_igual():
+    doc = Document()
+    p = doc.add_paragraph()
+    agregar_texto_con_formato(p, "Texto común con 3*4 = 12")
+    assert p.text == "Texto común con 3*4 = 12"
+
+
+def test_el_flujo_de_audio_adjunta_el_word_por_defecto(monkeypatch):
+    import app.audio as audio
+    from app.config import Configuracion
+    from app.ia.base import RespuestaIA
+    from app.meta_parser import MensajeEntrante
+
+    async def descargar(config, media_id, tamanio_maximo):
+        return b"audio", "audio/ogg"
+
+    async def transcribir_falso(api_key, modelo, datos, extension):
+        return TRANSCRIPCION
+
+    class Proveedor:
+        nombre = "falso"
+
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+            return RespuestaIA(texto=RESUMEN, pidio_busqueda=False, busco_en_web=False)
+
+    async def avisar(texto):
+        pass
+
+    monkeypatch.setattr(audio, "descargar_media", descargar)
+    monkeypatch.setattr(audio, "transcribir", transcribir_falso)
+    config = Configuracion(_env_file=None, whatsapp_token="t", whatsapp_phone_number_id="1",
+                           whatsapp_verify_token="v", modo_respuesta="ia", proveedor_ia="openai", openai_api_key="k")
+    mensaje = MensajeEntrante(id="w", numero="549", nombre="", texto="", tipo="audio", media_id="M", mime="audio/ogg")
+
+    r = asyncio.run(audio.responder_audio(mensaje, config, lambda: Proveedor(), avisar))
+
+    assert r.adjunto.mime == MIME_DOCX
+    assert r.adjunto.nombre.startswith("acta_reunion_") and r.adjunto.nombre.endswith(".docx")
+    assert "Acta de reunión" in [p.text for p in abrir(r.adjunto.contenido).paragraphs]

@@ -199,7 +199,7 @@ def responder(flujo, mensaje=None, **cambios):
 
 def test_audio_avisa_transcribe_resume_y_adjunta_el_txt(flujo):
     avisos, proveedor, _ = flujo
-    r = responder(flujo)   # por defecto: AUDIO_TRANSCRIPCION=archivo
+    r = responder(flujo, audio_transcripcion="txt")
 
     assert avisos == [audio.MENSAJE_RECIBIDO]
     assert r.texto.startswith("🎙️ _Audio de 2 min_")

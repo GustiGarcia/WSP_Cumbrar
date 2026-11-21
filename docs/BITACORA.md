@@ -186,6 +186,17 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - **Prueba real:** transcripción del audio de prueba → `.txt` con tiempos → subida a Meta aceptada (no se envió a
   nadie). 156 tests.
 
+### 20/11/2026: Acta de reunión en Word
+
+- Por pedido, la transcripción pasa a ir en un **acta de reunión en Word (`.docx`), editable**: título, fecha,
+  duración, aviso de "revisar antes de compartir", el resumen (formato de WhatsApp convertido a negritas,
+  subtítulos y viñetas) y la transcripción completa (minuto en gris, hablante en negrita).
+- `app/documentos.py` con `python-docx`; admite una plantilla `plantillas/acta.docx` (logo, colores).
+- `AUDIO_TRANSCRIPCION=docx|txt|mensaje|no` (por defecto `docx`).
+- **Prueba real:** audio de prueba → resumen con OpenAI → acta de 37 KB → subida a Meta aceptada. Ejemplo en
+  `docs/ejemplos/acta_reunion_ejemplo.docx`. 161 tests.
+- Observado: la transcripción puede variar en nombres propios ("Acomat" salió como "Akomat" en esta prueba).
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---
