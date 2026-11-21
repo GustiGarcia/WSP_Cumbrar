@@ -1,7 +1,7 @@
 """Tests de la lectura de skills (archivos .md con encabezado)."""
 import pytest
 
-from app.skills import cargar_skills, separar_encabezado
+from app.skills import cargar_skills, leer_skill, separar_encabezado
 
 
 def escribir(carpeta, nombre, contenido):
@@ -57,3 +57,16 @@ def test_las_skills_del_proyecto_tienen_descripcion_y_comandos_distintos():
     assert all(s.descripcion for s in skills)              # la IA elige por la descripción
     comandos = [s.comando for s in skills]
     assert len(comandos) == len(set(comandos))             # sin comandos repetidos
+
+
+def test_la_skill_puede_pedir_que_se_saquen_tareas(tmp_path):
+    # "tareas: si" hace que esa skill arme la lista de tareas y los links al calendario.
+    archivo = tmp_path / "reunion.md"
+    archivo.write_text("---\nnombre: reunion\ndescripcion: x\ntareas: si\n---\nReglas", encoding="utf-8")
+    assert leer_skill(archivo).tareas is True
+
+
+def test_por_defecto_una_skill_no_saca_tareas(tmp_path):
+    archivo = tmp_path / "copy.md"
+    archivo.write_text("---\nnombre: copy\ndescripcion: x\n---\nReglas", encoding="utf-8")
+    assert leer_skill(archivo).tareas is False

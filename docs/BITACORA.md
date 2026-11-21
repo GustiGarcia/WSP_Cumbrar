@@ -232,6 +232,33 @@ Revisado en https://ai.dev/rate-limit con la key de prueba:
 - Observado: la IA no tomó como tarea "propongo empezar la auditoría el primero de diciembre", porque es
   una propuesta y no un compromiso. Es lo que pide el prompt, pero conviene mirarlo en reuniones reales.
 
+### 20/11/2026: Prueba real de las tareas: dos cosas que no funcionaban
+
+La prueba con WhatsApp mostró dos problemas, los dos arreglados:
+
+1. **Las tareas no salían.** Se probó mandando las notas **escritas**, y las tareas y el calendario
+   solo se armaban en el camino del audio. Ahora una skill declara `tareas: si` en su encabezado
+   (`skills/resumen_reunion.md`) y las notas escritas reciben lo mismo que un audio.
+2. **La IA no sabía qué día era hoy.** Ante "Martín manda la propuesta el viernes", el resumen
+   contestaba "fecha exacta: No mencionado". Los modelos se entrenaron hace meses y no tienen la fecha.
+   Ahora se les agrega a las instrucciones de cada skill (`con_fecha_de_hoy` en `app/ia/base.py`).
+   Esto mejora todas las skills, no solo las reuniones.
+
+Y un tercero, que cambió la decisión de fondo:
+
+3. **WhatsApp abre el `.ics` como si fuera un texto**, en vez de ofrecer el calendario. O sea que la
+   opción elegida (mandar el archivo) no servía en el teléfono. Se reemplazó por **un link de Google
+   Calendar por tarea**: abre el calendario con el evento ya cargado y la persona toca "Guardar".
+   Funciona en cualquier teléfono, sigue sin necesitar credenciales, y la zona horaria va en el link
+   para que un evento con hora no se corra. El `.ics` quedó opcional (`TAREAS_ARCHIVO_ICS=false`),
+   porque para importar en la computadora sigue sirviendo.
+
+- `Adjunto` y `Respuesta` se mudaron a `app/respuestas.py`: ahora los usan los dos caminos (audio y
+  texto) y así ninguno importa al otro.
+- 208 tests.
+- **Falta probar** el link desde el teléfono (el navegador de acá no está con sesión de Google: la URL
+  redirige a la página de producto en vez de abrir el formulario del evento).
+
 **Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
 
 ---

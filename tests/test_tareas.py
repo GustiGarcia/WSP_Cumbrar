@@ -7,7 +7,8 @@ from datetime import date, datetime, timezone
 
 from app.ia.base import RespuestaIA
 from app.tareas import (
-    Tarea, crear_ics, extraer_tareas, fecha_legible, instrucciones_para, leer_tareas, texto_tareas,
+    Tarea, crear_ics, enlace_calendario, extraer_tareas, fecha_legible, instrucciones_para,
+    leer_tareas, texto_tareas,
 )
 
 HOY = date(2026, 11, 20)      # un viernes
@@ -96,23 +97,48 @@ def test_fecha_legible():
     assert fecha_legible(date(2026, 11, 24), "15:00") == "mar 24/11 15:00"
 
 
-def test_texto_tareas_numera_y_avisa_de_las_que_no_tienen_fecha():
+def test_texto_tareas_numera_y_pone_un_link_por_cada_una_con_fecha():
     texto = texto_tareas([
         Tarea("Mandar la propuesta", "Martín", date(2026, 11, 28)),
         Tarea("Revisar el presupuesto"),
     ])
     assert "1. Martín — Mandar la propuesta — _sáb 28/11_" in texto
     assert "2. Revisar el presupuesto — _sin fecha_" in texto
-    assert "La tarea sin fecha no va en el archivo." in texto
+    # Un solo link: la tarea sin fecha no se puede agendar.
+    assert texto.count("https://calendar.google.com") == 1
+
+
+def test_el_link_abre_google_calendar_con_el_evento_cargado():
+    # Formato de Google: dates=inicio/fin, con la barra sin codificar.
+    enlace = enlace_calendario(Tarea("Mandar la propuesta", "Martín", date(2026, 11, 28)))
+    assert enlace.startswith("https://calendar.google.com/calendar/render?action=TEMPLATE")
+    assert "text=Mandar+la+propuesta" in enlace
+    assert "dates=20261128/20261129" in enlace          # evento de todo el día
+    assert "ctz=America/Argentina/Buenos_Aires" in enlace
+    assert "Mart%C3%ADn" in enlace                      # el responsable, en los detalles
+
+
+def test_el_link_de_una_tarea_con_hora_dura_una_hora():
+    enlace = enlace_calendario(Tarea("Llamar al proveedor", "", date(2026, 11, 24), "15:00"))
+    assert "dates=20261124T150000/20261124T160000" in enlace
+
+
+def test_una_tarea_sin_fecha_no_tiene_link():
+    assert enlace_calendario(Tarea("Pensar el nombre")) == ""
+
+
+def test_se_pueden_pedir_las_tareas_sin_links():
+    texto = texto_tareas([Tarea("Mandar la propuesta", "Martín", date(2026, 11, 28))], con_enlaces=False)
+    assert "Mandar la propuesta" in texto and "calendar.google.com" not in texto
 
 
 def test_sin_tareas_no_hay_bloque():
     assert texto_tareas([]) == ""
 
 
-def test_si_ninguna_tiene_fecha_se_avisa_que_no_hay_archivo():
+def test_si_ninguna_tiene_fecha_se_avisa():
     texto = texto_tareas([Tarea("Pensar el nombre")])
-    assert "no armé el archivo de calendario" in texto
+    assert "no hay nada para agendar" in texto and "calendar.google.com" not in texto
 
 
 # ---------- El archivo .ics ----------

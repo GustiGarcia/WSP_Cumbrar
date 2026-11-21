@@ -27,6 +27,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 from app.ia.base import ProveedorIA, hoy_legible
 from app.respuestas import Adjunto
@@ -52,6 +53,11 @@ DIAS_HACIA_ATRAS = 1
 DIAS_HACIA_ADELANTE = 365
 
 DIAS_CORTOS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+
+# Para los links de Google Calendar. La zona horaria se manda explícita para que
+# un evento con hora no se corra si el teléfono está en otra zona.
+URL_GOOGLE_CALENDAR = "https://calendar.google.com/calendar/render"
+ZONA_HORARIA = "America/Argentina/Buenos_Aires"
 
 SIN_VALOR = ("", "?", "null", "none", "no mencionado", "no mencionada",
              "sin responsable", "sin fecha", "desconocido", "equipo todo")
@@ -181,28 +187,55 @@ def fecha_legible(fecha: date | None, hora: str = "") -> str:
     return f"{texto} {hora}" if hora else texto
 
 
-def texto_tareas(tareas: list[Tarea]) -> str:
+def _intervalo(tarea: Tarea) -> str:
+    """El "desde/hasta" de un evento: con hora dura 1 hora; sin hora, todo el día."""
+    if tarea.hora:
+        inicio = datetime.combine(tarea.fecha, datetime.strptime(tarea.hora, "%H:%M").time())
+        return f"{inicio:%Y%m%dT%H%M%S}/{inicio + timedelta(hours=1):%Y%m%dT%H%M%S}"
+    return f"{tarea.fecha:%Y%m%d}/{tarea.fecha + timedelta(days=1):%Y%m%d}"
+
+
+def enlace_calendario(tarea: Tarea) -> str:
+    """
+    Un link que abre Google Calendar con el evento ya cargado: la persona solo
+    toca "Guardar". Es la forma que funciona en el teléfono, porque WhatsApp
+    muestra un archivo .ics adjunto como si fuera un texto (comprobado).
+    No hace falta conectar el bot a ningún calendario: es una URL armada a mano.
+    """
+    if not tarea.fecha:
+        return ""
+    parametros = {
+        "action": "TEMPLATE",
+        "text": tarea.titulo,
+        "dates": _intervalo(tarea),
+        "ctz": ZONA_HORARIA,
+    }
+    if tarea.responsable:
+        parametros["details"] = f"Responsable: {tarea.responsable}"
+    # safe="/": la barra que separa inicio y fin de "dates" va tal cual, como en el formato de Google.
+    return f"{URL_GOOGLE_CALENDAR}?{urlencode(parametros, safe='/')}"
+
+
+def texto_tareas(tareas: list[Tarea], con_enlaces: bool = True) -> str:
     """El bloque de tareas que se agrega al mensaje de WhatsApp."""
     if not tareas:
         return ""
+    con_fecha = sum(1 for tarea in tareas if tarea.fecha)
+
     lineas = ["*📅 Tareas detectadas*"]
+    if con_enlaces and con_fecha:
+        lineas.append("_Tocá el link de cada una para agregarla al calendario._")
+    lineas.append("")
+
     for numero, tarea in enumerate(tareas, start=1):
         quien = f"{tarea.responsable} — " if tarea.responsable else ""
         lineas.append(f"{numero}. {quien}{tarea.titulo} — _{fecha_legible(tarea.fecha, tarea.hora)}_")
+        if con_enlaces and tarea.fecha:
+            lineas.append(enlace_calendario(tarea))
 
-    con_fecha = sum(1 for tarea in tareas if tarea.fecha)
-    if con_fecha:
+    if not con_fecha:
         lineas.append("")
-        lineas.append("Te mando un archivo de calendario: tocalo y elegí agregarlo "
-                      "a tu Google Calendar, Outlook o el calendario del teléfono.")
-        sin_fecha = len(tareas) - con_fecha
-        if sin_fecha == 1:
-            lineas.append("_La tarea sin fecha no va en el archivo._")
-        elif sin_fecha:
-            lineas.append(f"_Las {sin_fecha} tareas sin fecha no van en el archivo._")
-    else:
-        lineas.append("")
-        lineas.append("_Ninguna tiene fecha, así que no armé el archivo de calendario._")
+        lineas.append("_Ninguna tiene fecha, así que no hay nada para agendar._")
     return "\n".join(lineas)
 
 
@@ -302,15 +335,17 @@ def armar_archivo_calendario(tareas: list[Tarea], ahora: datetime | None = None)
         nombre=f"tareas_{ahora.strftime('%Y-%m-%d_%H%M')}.ics",
         contenido=contenido,
         mime=MIME_ICS,
-        leyenda="📅 Tareas para el calendario: tocá el archivo y elegí agregarlas",
+        leyenda="📅 Las mismas tareas como archivo de calendario, para importarlas en la computadora "
+                "(Google Calendar u Outlook → Importar). En el teléfono conviene usar los links.",
     )
 
 
-async def tareas_y_archivo(proveedor: ProveedorIA, texto: str,
+async def tareas_y_archivo(proveedor: ProveedorIA, texto: str, con_archivo: bool = False,
                            ahora: datetime | None = None) -> tuple[list[Tarea], Adjunto | None]:
     """
-    Las tareas de la reunión y el .ics para agendarlas. Es lo que usan los dos
-    caminos (audio y texto). Si la IA falla, devuelve ([], None) y el resumen se manda igual.
+    Las tareas de la reunión y, si se pide, el .ics para importarlas en la computadora.
+    Es lo que usan los dos caminos (audio y texto).
+    Si la IA falla, devuelve ([], None) y la respuesta se manda igual.
     """
     inicio = time.perf_counter()
     try:
@@ -321,4 +356,4 @@ async def tareas_y_archivo(proveedor: ProveedorIA, texto: str,
 
     log.info("Tareas detectadas en %.1f s: %d (%d con fecha)", time.perf_counter() - inicio,
              len(tareas), sum(1 for tarea in tareas if tarea.fecha))
-    return tareas, armar_archivo_calendario(tareas, ahora)
+    return tareas, (armar_archivo_calendario(tareas, ahora) if con_archivo else None)

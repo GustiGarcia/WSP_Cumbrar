@@ -336,11 +336,20 @@ def responder_con(flujo, proveedor, **cambios):
     return asyncio.run(audio.responder_audio(mensaje_audio(), config(**cambios), lambda: proveedor, avisar))
 
 
-def test_el_audio_suma_las_tareas_y_el_archivo_de_calendario(flujo):
+def test_el_audio_suma_las_tareas_con_su_link_al_calendario(flujo):
     r = responder_con(flujo, ProveedorConTareas(), extraer_tareas=True, audio_transcripcion="docx")
 
     assert "*📅 Tareas detectadas*" in r.texto
     assert "1. Martín — Mandar la propuesta" in r.texto
+    assert "https://calendar.google.com" in r.texto      # el link es lo que funciona en el teléfono
+
+    # Por defecto no se adjunta el .ics: WhatsApp lo muestra como un texto.
+    assert [a.nombre.endswith(".docx") for a in r.adjuntos] == [True]
+
+
+def test_con_tareas_archivo_ics_se_adjunta_tambien_el_archivo(flujo):
+    r = responder_con(flujo, ProveedorConTareas(), extraer_tareas=True,
+                      audio_transcripcion="docx", tareas_archivo_ics=True)
 
     nombres = [a.nombre for a in r.adjuntos]
     assert nombres[0].startswith("acta_reunion_") and nombres[0].endswith(".docx")  # el acta va primero

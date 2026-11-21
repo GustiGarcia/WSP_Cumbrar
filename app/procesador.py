@@ -103,7 +103,7 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
     # Si la skill saca tareas (skills/resumen_reunion.md: "tareas: si"), se agregan
     # la lista y el archivo de calendario, igual que con un audio.
     if skill.tareas and config.extraer_tareas:
-        tareas, calendario = await tareas_y_archivo(proveedor, eleccion.consulta)
+        tareas, calendario = await tareas_y_archivo(proveedor, eleccion.consulta, config.tareas_archivo_ics)
         if tareas:
             final.texto += "\n\n" + texto_tareas(tareas)
         if calendario:

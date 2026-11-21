@@ -298,7 +298,18 @@ class ProveedorQueDevuelveTareas:
         return RespuestaIA(texto="*Resumen de reunión*")
 
 
-def test_un_mensaje_de_texto_a_la_skill_de_reuniones_tambien_manda_el_calendario(
+def test_un_mensaje_de_texto_a_la_skill_de_reuniones_tambien_saca_las_tareas(
+        config_skill_con_tareas, enviados, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueDevuelveTareas())
+
+    enviar("Martín manda la propuesta el viernes", config_skill_con_tareas)
+
+    assert "*📅 Tareas detectadas*" in enviados[0][1]
+    assert "1. Martín — Mandar la propuesta" in enviados[0][1]
+    assert "https://calendar.google.com" in enviados[0][1]
+
+
+def test_desde_texto_con_tareas_archivo_ics_tambien_va_el_archivo(
         config_skill_con_tareas, enviados, monkeypatch):
     documentos = []
     monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueDevuelveTareas())
@@ -308,10 +319,9 @@ def test_un_mensaje_de_texto_a_la_skill_de_reuniones_tambien_manda_el_calendario
 
     monkeypatch.setattr(procesador, "enviar_documento", enviar_documento_falso)
 
-    enviar("Martín manda la propuesta el viernes", config_skill_con_tareas)
+    enviar("Martín manda la propuesta el viernes",
+           config_skill_con_tareas.model_copy(update={"tareas_archivo_ics": True}))
 
-    assert "*📅 Tareas detectadas*" in enviados[0][1]
-    assert "1. Martín — Mandar la propuesta" in enviados[0][1]
     assert documentos[0][0].endswith(".ics") and b"BEGIN:VCALENDAR" in documentos[0][1]
 
 

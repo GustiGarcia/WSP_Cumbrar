@@ -204,7 +204,7 @@ async def responder_audio(
     tareas: list[Tarea] = []
     adjuntos: list[Adjunto] = []
     if config.extraer_tareas:
-        tareas, calendario = await tareas_y_archivo(proveedor, transcripcion.texto)
+        tareas, calendario = await tareas_y_archivo(proveedor, transcripcion.texto, config.tareas_archivo_ics)
         if tareas:
             texto += "\n\n" + texto_tareas(tareas)
         if calendario:

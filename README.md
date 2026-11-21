@@ -308,8 +308,8 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
    como "Hablante A".
 4. Le pasa la transcripción a la skill `reunion` y manda el resumen: participantes, temas, decisiones,
    tareas con responsable y fecha, y próximos pasos.
-5. Con `EXTRAER_TAREAS=true`, saca **las tareas** de la reunión y manda un **archivo de calendario**
-   (ver "Tareas al calendario" abajo).
+5. Con `EXTRAER_TAREAS=true`, saca **las tareas** de la reunión y manda **un link por tarea** para
+   agregarla al calendario (ver "Tareas al calendario" abajo).
 6. Manda un **acta de reunión en Word** con el resumen, las tareas y la transcripción completa
    (ver `AUDIO_TRANSCRIPCION` abajo).
 
@@ -351,28 +351,52 @@ y la tarea queda "sin fecha", para que un año mal puesto por la IA no termine e
 
 Con esas tareas se arman tres cosas:
 
-1. **La lista en el mensaje de WhatsApp**, con la fecha de cada una a la vista para poder revisarla:
-   `1. Martín — Mandar la propuesta económica — vie 27/11`
-2. **La tabla de tareas en el acta de Word** (tarea, responsable, para cuándo).
-3. **Un archivo `.ics`** que se toca en WhatsApp y se agrega a Google Calendar, Outlook o el calendario
-   del teléfono. Ejemplo: [docs/ejemplos/tareas_ejemplo.ics](docs/ejemplos/tareas_ejemplo.ics)
+1. **La lista en el mensaje de WhatsApp**, con la fecha a la vista y **un link por tarea** que abre
+   Google Calendar con el evento ya cargado: la persona solo toca "Guardar".
 
-**El bot no agenda nada por su cuenta**: manda el archivo y la persona decide si lo agrega. Es a propósito,
-porque la IA se puede equivocar con una fecha hablada.
+   ```
+   *📅 Tareas detectadas*
+   _Tocá el link de cada una para agregarla al calendario._
+
+   1. Martín — Mandar la propuesta económica — _vie 27/11_
+   https://calendar.google.com/calendar/render?action=TEMPLATE&text=...
+   ```
+2. **La tabla de tareas en el acta de Word** (tarea, responsable, para cuándo).
+3. Si se activa `TAREAS_ARCHIVO_ICS=true`, además un **archivo `.ics`** para importar en la computadora.
+   Ejemplo: [docs/ejemplos/tareas_ejemplo.ics](docs/ejemplos/tareas_ejemplo.ics)
+
+**El bot no agenda nada por su cuenta**: deja el link y la persona decide. Es a propósito, porque la IA se
+puede equivocar con una fecha hablada.
+
+**Por qué links y no el archivo `.ics`:** el `.ics` es el formato estándar de calendario (RFC 5545) y era
+la primera versión, pero en la prueba real **WhatsApp lo abrió como si fuera un texto** en lugar de
+ofrecer el calendario. El link funciona en cualquier teléfono y no necesita credenciales ni conectar el bot
+a ningún calendario: es una URL armada a mano, con la zona horaria de Argentina incluida para que un evento
+con hora no se corra.
 
 | Detalle | |
 |---|---|
-| Por qué `.ics` y no la API de Google Calendar | El `.ics` es un formato estándar (RFC 5545): no hay que conectar el bot a ningún calendario, ni credenciales, ni decidir de quién es el calendario. Funciona igual con Google, Outlook y iPhone |
-| Tipo del archivo | El tipo real de un `.ics` es `text/calendar`, pero **Meta lo rechaza** al subir documentos (error 100). El mismo archivo declarado como `text/plain` sí lo acepta, y el teléfono elige la app por la extensión `.ics`. Comprobado contra la Graph API el 20/11/2026 |
-| Tareas sin fecha | Van en el mensaje y en el acta, pero no en el `.ics` (no hay día donde ponerlas). El mensaje lo avisa |
+| Qué no hace | No crea el evento solo: eso necesita la API de Google Calendar, una cuenta de servicio y decidir de quién es el calendario (etapa 7 en [docs/DECISIONES.md](docs/DECISIONES.md)) |
+| Tareas sin fecha | Van en la lista y en el acta, pero sin link: no hay día que poner |
 | Hora | Si en la reunión se dice una hora, el evento dura 1 hora; si no, es un evento de todo el día |
-| Si la IA falla | Se manda el resumen igual, sin tareas (`sacar_tareas` en `app/audio.py`) |
-| Costo | Una consulta corta extra por audio, sin búsqueda web |
+| Si la IA falla | Se manda el resumen igual, sin tareas (`tareas_y_archivo` en `app/tareas.py`) |
+| Costo | Una consulta corta extra por reunión, sin búsqueda web |
+| Desde texto | También funciona con notas escritas, no solo con audios: la skill lo pide con `tareas: si` en su encabezado (ver `skills/resumen_reunion.md`) |
 
-El archivo se escribe a mano (son unas pocas líneas de texto con formato fijo) para no agregar dependencias.
-Lo único delicado del formato: las líneas van separadas por `
-`, no pueden pasar de 75 bytes (si pasan se
-cortan y la siguiente empieza con un espacio) y hay que escapar la coma, el punto y coma y la barra.
+Si se activa el `.ics`, el archivo se escribe a mano (son unas pocas líneas de texto con formato fijo) para no
+agregar dependencias. Lo único delicado: las líneas van separadas por `
+
+`, no pueden pasar de 75 bytes
+(si pasan se cortan y la siguiente empieza con un espacio) y hay que escapar la coma, el punto y coma y la barra.
+Además, **Meta rechaza `text/calendar`** al subir documentos (error 100): el mismo archivo declarado como
+`text/plain` sí lo acepta.
+
+### La IA sabe qué día es hoy
+
+Los modelos se entrenaron hace meses y **no saben la fecha**. En la primera prueba real, ante "Martín manda la
+propuesta el viernes", el resumen contestaba *"fecha exacta: No mencionado"*. Por eso a las instrucciones de
+cada skill se les agrega la fecha de hoy antes de mandarlas (`con_fecha_de_hoy` en `app/ia/base.py`), con el
+pedido de escribir las fechas con día y mes.
 
 ### Fuentes reales
 
