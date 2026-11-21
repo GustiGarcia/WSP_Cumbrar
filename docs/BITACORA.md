@@ -259,7 +259,7 @@ Y un tercero, que cambió la decisión de fondo:
 - **Falta probar** el link desde el teléfono (el navegador de acá no está con sesión de Google: la URL
   redirige a la página de producto en vez de abrir el formulario del evento).
 
-**Estado de las ramas:** `main` tiene las etapas 1 a 3; `etapa-4-docker` tiene Docker encima.
+**Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---
 
