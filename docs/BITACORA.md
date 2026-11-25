@@ -352,6 +352,13 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
   269 tests.
 - La skill pide transcribir **tal cual** y avisar cuando un número no está nítido: un monto o un CUIT
   mal leído causa un problema de verdad, y es el riesgo principal de esta función.
+- **Tercer error, este en la prueba por WhatsApp:** `ProveedorContado` (el decorador que cuenta los
+  tokens) no aceptaba el parámetro `imagenes`, así que toda foto fallaba con "No pude procesar tu
+  consulta". Los 269 tests pasaban porque los de imágenes usan un proveedor falso **directo**, sin
+  pasar por el contador. Es el costo de un decorador: hay que mantener su firma igual a la de la
+  interfaz. Se agregaron dos tests que lo cubren: uno compara las firmas de `ProveedorContado.responder`
+  y `ProveedorIA.responder`, y otro manda una foto por el camino completo (procesador → contador →
+  proveedor). 271 tests.
 
 ---
 

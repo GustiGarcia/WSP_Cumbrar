@@ -151,9 +151,11 @@ class ProveedorContado:
         return self.proveedor.nombre
 
     async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
-                        historial=None) -> RespuestaIA:
-        respuesta = await self.proveedor.responder(pregunta, instrucciones,
-                                                   busqueda_web=busqueda_web, historial=historial)
+                        historial=None, imagenes=None) -> RespuestaIA:
+        # Si a ProveedorIA.responder se le agrega un parámetro, hay que agregarlo
+        # acá también: el test test_el_contador_acepta_lo_mismo_que_la_interfaz lo comprueba.
+        respuesta = await self.proveedor.responder(pregunta, instrucciones, busqueda_web=busqueda_web,
+                                                   historial=historial, imagenes=imagenes)
         self.tokens_entrada += respuesta.tokens_entrada
         self.tokens_salida += respuesta.tokens_salida
         self.consultas += 1

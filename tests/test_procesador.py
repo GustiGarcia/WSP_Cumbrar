@@ -74,7 +74,7 @@ class ProveedorFalso:
         self.falla = falla
         self.recibido = None
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         if self.falla:
             raise RuntimeError("la IA no responde")
         self.recibido = (pregunta, instrucciones)
@@ -131,7 +131,7 @@ def test_cuota_agotada_avisa_al_usuario_con_un_mensaje_claro(config_ia, enviados
     class ProveedorSinCuota:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
             raise ErrorCuotaIA("429")
 
     monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorSinCuota())
@@ -161,7 +161,7 @@ class ProveedorConMemoria:
     def __init__(self):
         self.llamadas = []
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         self.llamadas.append({"pregunta": pregunta, "instrucciones": instrucciones,
                               "historial": [(t.rol, t.texto) for t in (historial or [])]})
         if "título" in pregunta:
@@ -294,7 +294,7 @@ def config_skill_con_tareas(config, tmp_path):
 class ProveedorQueDevuelveTareas:
     nombre = "falso"
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         if "tareas pendientes" in instrucciones:
             fecha = (date.today() + timedelta(days=3)).isoformat()
             return RespuestaIA(texto=f'[{{"titulo": "Mandar la propuesta", "responsable": "Martín",'
@@ -351,7 +351,7 @@ class ProveedorQueCuenta:
     def __init__(self):
         self.llamadas = 0
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         self.llamadas += 1
         return RespuestaIA(texto="respuesta", tokens_entrada=100, tokens_salida=20)
 
@@ -416,3 +416,37 @@ def test_sin_tope_configurado_no_se_corta_nada(config_ia, enviados, monkeypatch)
         enviar(f"consulta {numero}", config_ia)
 
     assert falso.llamadas == 5
+
+
+def test_una_imagen_pasa_por_el_contador_y_llega_al_proveedor(config_ia, enviados, monkeypatch):
+    """
+    El camino completo de una foto: procesador -> ProveedorContado -> proveedor.
+    Los tests de app/imagenes.py usan un proveedor falso directo, así que no
+    pasaban por el contador; por eso un parámetro que le faltaba al contador
+    solo se vio al mandar una foto de verdad.
+    """
+    import app.imagenes as imagenes
+    recibido = {}
+
+    class ProveedorQueMira:
+        nombre = "falso"
+
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
+            recibido["imagenes"] = imagenes
+            return RespuestaIA(texto="una factura", tokens_entrada=400, tokens_salida=30)
+
+    async def descargar(config, media_id, tamanio_maximo):
+        return b"\xff\xd8\xff\xe0 foto", "image/jpeg"
+
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueMira())
+    monkeypatch.setattr(imagenes, "descargar_media", descargar)
+
+    m = MensajeEntrante(id="wamid.IMG", numero="5491112345678", nombre="P", texto="¿cuánto es?",
+                        tipo="imagen", media_id="X", mime="image/jpeg")
+    asyncio.run(procesador.procesar_mensaje(m, config_ia))
+
+    assert recibido["imagenes"][0].mime == "image/jpeg"
+    assert "una factura" in enviados[-1][1]
+    # Y el consumo quedó anotado como imagen
+    resumen = procesador.obtener_registro(config_ia.archivo_uso).resumen_del_dia("5491112345678")
+    assert (resumen.consultas, resumen.tokens_entrada) == (1, 400)

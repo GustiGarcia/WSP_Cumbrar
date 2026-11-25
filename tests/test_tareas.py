@@ -79,7 +79,7 @@ def test_extraer_tareas_usa_la_ia_sin_busqueda_web():
     class ProveedorFalso:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
             llamadas.update(busqueda_web=busqueda_web, instrucciones=instrucciones)
             return RespuestaIA(texto='[{"titulo": "Mandar el acta", "fecha": "2026-11-24"}]')
 

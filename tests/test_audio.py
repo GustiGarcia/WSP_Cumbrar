@@ -165,7 +165,7 @@ class ProveedorFalso:
     def __init__(self):
         self.recibido = None
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         self.recibido = (pregunta, busqueda_web)
         return RespuestaIA(texto="*Resumen de reunión*", pidio_busqueda=busqueda_web, busco_en_web=False)
 
@@ -323,7 +323,7 @@ class ProveedorConTareas:
     """Responde según para qué se lo llame: resumen, hablantes o tareas."""
     nombre = "falso"
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         if "tareas pendientes" in instrucciones:
             return RespuestaIA(texto='[{"titulo": "Mandar la propuesta", "responsable": "Martín",'
                                      f' "fecha": "{EN_TRES_DIAS}"}}]')
@@ -375,7 +375,7 @@ def test_si_falla_la_extraccion_de_tareas_el_resumen_se_manda_igual(flujo):
     class ProveedorQueFallaEnTareas:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
             if "tareas pendientes" in instrucciones:
                 raise RuntimeError("se agotó la cuota")
             return RespuestaIA(texto="*Resumen de reunión*")

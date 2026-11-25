@@ -22,7 +22,7 @@ class ProveedorQueElige:
     def __init__(self, respuesta="reunion", error=None):
         self.respuesta, self.error, self.llamadas = respuesta, error, []
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         self.llamadas.append({"pregunta": pregunta, "busqueda_web": busqueda_web})
         if self.error:
             raise self.error

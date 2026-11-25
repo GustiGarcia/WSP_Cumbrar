@@ -144,7 +144,7 @@ def test_texto_de_uso_muestra_los_audios():
 class ProveedorFalso:
     nombre = "falso"
 
-    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
         return RespuestaIA(texto="ok", tokens_entrada=100, tokens_salida=20)
 
 
@@ -166,3 +166,35 @@ def test_el_proveedor_contado_devuelve_la_respuesta_tal_cual():
     contado = ProveedorContado(ProveedorFalso())
     respuesta = asyncio.run(contado.responder("x", "y"))
     assert respuesta.texto == "ok"
+
+
+def test_el_contador_acepta_lo_mismo_que_la_interfaz():
+    """
+    ProveedorContado envuelve al proveedor, así que su responder() tiene que recibir
+    exactamente los mismos parámetros que ProveedorIA.responder.
+
+    Este test existe por un error real: se agregó "imagenes" a la interfaz y a los dos
+    proveedores, pero no al contador, y las fotos fallaban con
+    "got an unexpected keyword argument 'imagenes'" solo al correr de verdad.
+    """
+    from inspect import signature
+    from app.ia.base import ProveedorIA
+
+    de_la_interfaz = signature(ProveedorIA.responder).parameters
+    del_contador = signature(ProveedorContado.responder).parameters
+    assert list(de_la_interfaz) == list(del_contador)
+
+
+def test_el_contador_pasa_las_imagenes_al_proveedor():
+    recibido = {}
+
+    class ProveedorQueMira:
+        nombre = "falso"
+
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
+            recibido["imagenes"] = imagenes
+            return RespuestaIA(texto="ok")
+
+    contado = ProveedorContado(ProveedorQueMira())
+    asyncio.run(contado.responder("¿qué dice?", "reglas", imagenes=["una foto"]))
+    assert recibido["imagenes"] == ["una foto"]

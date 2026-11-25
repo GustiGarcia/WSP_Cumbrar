@@ -77,7 +77,7 @@ def test_el_flujo_de_audio_adjunta_el_word_por_defecto(monkeypatch):
     class Proveedor:
         nombre = "falso"
 
-        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
             return RespuestaIA(texto=RESUMEN, pidio_busqueda=False, busco_en_web=False)
 
     async def avisar(texto):
