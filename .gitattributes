@@ -1,0 +1,6 @@
+# Archivos binarios: git NO tiene que tocarles los fines de línea.
+# Sin esto, un PDF o un .docx se corrompe al clonar en Windows (LF -> CRLF).
+*.pdf  binary
+*.docx binary
+*.png  binary
+*.jpg  binary
