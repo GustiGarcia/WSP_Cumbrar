@@ -14,3 +14,6 @@ __pycache__/
 # Editores
 .vscode/
 .idea/
+
+# Registro de uso (datos de consumo por persona)
+registro/

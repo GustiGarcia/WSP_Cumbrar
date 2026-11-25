@@ -30,7 +30,7 @@ COPY app/ ./app/
 COPY skills/ ./skills/
 
 # 3) Usuario sin privilegios: si alguien vulnerara el bot, no sería root
-RUN useradd --create-home bot && mkdir -p data && chown -R bot /app
+RUN useradd --create-home bot && mkdir -p data registro && chown -R bot /app
 USER bot
 
 EXPOSE 8000

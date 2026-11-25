@@ -22,6 +22,8 @@ log = logging.getLogger(__name__)
 
 COMANDOS_AYUDA = {"/ayuda", "/help", "/start"}
 COMANDOS_NUEVO = {"/nuevo", "/reset", "/borrar"}
+# /uso se arma en el procesador, que es el que tiene el número y el registro.
+COMANDOS_USO = {"/uso", "/consumo", "/gasto"}
 MENSAJE_NUEVO = "🧹 Listo, empezamos de cero. ¿En qué te ayudo? (/ayuda para ver los comandos)"
 
 
@@ -39,6 +41,7 @@ def texto_ayuda(skills: dict[str, Skill]) -> str:
         lineas.append(f"{skill.comando} — {skill.descripcion}")
     lineas += [
         "/nuevo — Empezar una conversación nueva (olvida lo anterior)",
+        "/uso — Ver cuántas consultas y tokens se gastaron hoy",
         "",
         "También podés escribir sin comando y elijo la skill automáticamente. "
         "Si te hago una pregunta, contestame sin comando y sigo con el mismo tema.",
@@ -60,6 +63,10 @@ def buscar_por_comando(texto: str, skills: dict[str, Skill]) -> Eleccion | None:
 
     if comando in COMANDOS_NUEVO:
         return Eleccion(None, "", "nuevo", MENSAJE_NUEVO)
+
+    if comando in COMANDOS_USO:
+        # Sin respuesta_directa: la arma el procesador con el registro de uso.
+        return Eleccion(None, "", "uso")
 
     for skill in skills.values():
         if skill.comando == comando:

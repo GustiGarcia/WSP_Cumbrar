@@ -283,6 +283,31 @@ Y un tercero, que cambió la decisión de fondo:
 
 ---
 
+### 25/11/2026: Registro de uso y tope diario
+
+- `app/uso.py`: base SQLite (`registro/uso.sqlite`) con una fila por consulta: fecha, número, skill,
+  tipo (texto o audio), tokens y segundos de audio. **No** se guarda el texto de los mensajes.
+- `LIMITE_CONSULTAS_DIA` (0 = sin tope) corta las consultas de una persona cuando llega al límite.
+  En los audios se mira **antes de descargar el archivo**, que es lo más caro. `/ayuda`, `/nuevo` y
+  `/uso` siguen funcionando con el tope alcanzado.
+- Comando `/uso`: consultas y tokens del día, propios y de todo el bot, y el costo aproximado si se
+  cargan los precios en el `.env` (quedan en 0 por defecto: cambian seguido y dependen del modelo).
+- **Un problema que había que resolver para que el número sirva:** por mensaje hay varias consultas a
+  la IA (elegir skill, hablantes, resumen, tareas). Contando solo la principal, el costo quedaba muy
+  por debajo del real. Se resolvió con `ProveedorContado`, un decorador que envuelve al proveedor y
+  suma los tokens de todas las consultas; no hubo que cambiar ninguna función que recibe un proveedor.
+- La base va en una carpeta montada aparte (`./registro`), porque `./data` está montada como solo
+  lectura. Así los datos sobreviven a `docker compose down` y a reconstruir la imagen.
+- Si la base falla, se avisa en el log y el bot responde igual; si no se puede **leer**, no se bloquea
+  a nadie (es mejor una consulta de más que un bot mudo).
+- Los tests usan una base en carpeta temporal, para no dejar datos en el proyecto. 229 tests.
+
+**Pendiente de la firma:** no se pudo activar. Meta pide la contraseña de Facebook para mostrar el App
+Secret y la está rechazando. Hay que recuperar el acceso a la cuenta (y volver a activar la
+autenticación en dos pasos, que se desactivó el 20/11 para resolver el problema del teléfono).
+
+---
+
 ## 3. Decisiones tomadas (y por qué)
 
 | Decisión | Motivo |

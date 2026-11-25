@@ -75,6 +75,15 @@ class Configuracion(BaseSettings):
     # txt = archivo de texto, mensaje = pegada debajo del resumen, no = solo el resumen. ("archivo" = txt)
     audio_transcripcion: Literal["docx", "txt", "archivo", "mensaje", "no"] = "docx"
 
+    # --- Registro de uso y tope diario (ver app/uso.py) ---
+    archivo_uso: str = "registro/uso.sqlite"   # base SQLite; sobrevive al reinicio
+    limite_consultas_dia: int = 0              # 0 = sin tope; si no, consultas por persona y por día
+    # Precios para el costo aproximado del comando /uso. Los de tokens son por millón.
+    # En 0 (lo que viene por defecto) no se muestra ningún costo.
+    precio_entrada_usd: float = 0.0
+    precio_salida_usd: float = 0.0
+    precio_audio_minuto_usd: float = 0.0
+
     # --- Varios ---
     log_level: str = "INFO"
 

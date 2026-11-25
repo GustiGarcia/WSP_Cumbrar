@@ -21,11 +21,12 @@ from app.config import Configuracion
 from app.ia.base import ErrorCuotaIA, con_fecha_de_hoy, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
-from app.respuestas import Respuesta
+from app.respuestas import Consumo, Respuesta
 from app.memoria import MemoriaConversaciones
 from app.enrutador import elegir_skill
 from app.skills import cargar_skills
 from app.tareas import tareas_y_archivo, texto_tareas
+from app.uso import ProveedorContado, RegistroUso, costo_estimado, texto_resumen
 from app.whatsapp_client import enviar_documento, enviar_texto
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,14 @@ MENSAJE_CUOTA_IA = (
     "Se agotó por ahora la cuota de consultas a la IA. "
     "Probá más tarde o avisale al administrador del bot."
 )
+MENSAJE_LIMITE = (
+    "Llegaste al límite de {limite} consultas por día. "
+    "Se renueva mañana; si necesitás más, avisale al administrador del bot. (/uso para ver tu consumo)"
+)
+
+
+class TopeAlcanzado(Exception):
+    """La persona ya usó sus consultas del día (ver LIMITE_CONSULTAS_DIA)."""
 
 
 @lru_cache
@@ -64,9 +73,37 @@ def memoria_de(config: Configuracion) -> MemoriaConversaciones:
     return obtener_memoria(config.memoria_minutos, config.memoria_max_mensajes)
 
 
-async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = "") -> Respuesta:
+@lru_cache
+def obtener_registro(archivo: str) -> RegistroUso:
+    """El registro de uso, uno por archivo (se crea la primera vez y se reutiliza)."""
+    return RegistroUso(archivo)
+
+
+def paso_el_tope(config: Configuracion, numero: str) -> bool:
+    """True si esa persona ya usó sus consultas del día (LIMITE_CONSULTAS_DIA; 0 = sin tope)."""
+    if not config.limite_consultas_dia:
+        return False
+    usadas = obtener_registro(config.archivo_uso).consultas_del_dia(numero)
+    if usadas < config.limite_consultas_dia:
+        return False
+    log.warning("TOPE DIARIO alcanzado por %s (%d consultas): no se consulta a la IA", numero, usadas)
+    return True
+
+
+def respuesta_de_uso(config: Configuracion, numero: str) -> Respuesta:
+    """El comando /uso: el consumo del día, de la persona y de todo el bot."""
+    registro = obtener_registro(config.archivo_uso)
+    total = registro.resumen_del_dia()
+    costo = costo_estimado(total, config.precio_entrada_usd, config.precio_salida_usd,
+                           config.precio_audio_minuto_usd)
+    return Respuesta(texto_resumen(registro.resumen_del_dia(numero), total, costo,
+                                   config.limite_consultas_dia))
+
+
+async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = "",
+                               proveedor=None) -> Respuesta:
     """Elige la skill, le pasa la consulta (y la conversación anterior) a la IA y formatea la respuesta."""
-    proveedor = obtener_proveedor(config)
+    proveedor = proveedor or obtener_proveedor(config)
     skills = cargar_skills(config.carpeta_skills)  # se leen en cada consulta: cambios sin reiniciar
     memoria = memoria_de(config)
     conversacion = memoria.obtener(numero)
@@ -75,9 +112,16 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
                                   skill_activa=conversacion.skill if conversacion else None)
     if eleccion.como == "nuevo":
         memoria.olvidar(numero)
+    if eleccion.como == "uso":
+        return respuesta_de_uso(config, numero)
     if eleccion.respuesta_directa:
         log.info("Respuesta directa (%s), sin IA", eleccion.como)
         return Respuesta(eleccion.respuesta_directa)
+
+    # El tope se mira acá y no antes, para que /ayuda, /nuevo y /uso sigan
+    # funcionando cuando alguien llegó al límite.
+    if paso_el_tope(config, numero):
+        return Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
 
     skill = eleccion.skill
     # Solo se usa el historial si seguimos la misma conversación. Un comando es un tema nuevo.
@@ -99,7 +143,7 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
     # Guardamos el intercambio (la respuesta "cruda", sin la lista de fuentes, para gastar menos).
     memoria.guardar(numero, skill.nombre, eleccion.consulta, respuesta.texto)
 
-    final = Respuesta(formatear_para_whatsapp(respuesta))
+    final = Respuesta(formatear_para_whatsapp(respuesta), consumo=Consumo("texto", skill.nombre))
     # Si la skill saca tareas (skills/resumen_reunion.md: "tareas: si"), se agregan
     # la lista y el archivo de calendario, igual que con un audio.
     if skill.tareas and config.extraer_tareas:
@@ -128,17 +172,27 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
             await enviar_texto(config, mensaje.numero, texto, formato)
 
         # 2) Generar la respuesta (texto y, si corresponde, archivos)
+        # El proveedor va envuelto en ProveedorContado para sumar los tokens de
+        # todas las consultas del mensaje (elegir skill, hablantes, resumen, tareas).
+        contado = None
         if mensaje.tipo == "audio" or config.modo_respuesta == "ia":
+            contado = ProveedorContado(obtener_proveedor(config))
             try:
                 if mensaje.tipo == "audio":
+                    # El audio es lo más caro: el tope se mira antes de descargarlo.
+                    if paso_el_tope(config, mensaje.numero):
+                        raise TopeAlcanzado
+
                     def recordar(skill: str, pregunta: str, respuesta_ia: str) -> None:
                         # Después de un audio se puede seguir preguntando sobre esa reunión.
                         memoria_de(config).guardar(mensaje.numero, skill, pregunta, respuesta_ia)
 
-                    respuesta = await responder_audio(mensaje, config, lambda: obtener_proveedor(config),
+                    respuesta = await responder_audio(mensaje, config, lambda: contado,
                                                       avisar, recordar)
                 else:
-                    respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero)
+                    respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero, contado)
+            except TopeAlcanzado:
+                respuesta = Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
             except ErrorCuotaIA:
                 # Cuota agotada: un error esperable, alcanza con una línea de log.
                 log.error("Cuota de la IA agotada (429). Revisar el plan en https://ai.dev/rate-limit")
@@ -151,10 +205,21 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         else:
             respuesta = generar_respuesta_eco(mensaje.texto)
 
-        # 3) Enviarla (en el formato del número escrito en la lista, si hay uno)
+        # 3) Anotar el consumo (solo si se usó la IA): es lo que mira el tope y /uso
+        if respuesta.consumo and contado:
+            obtener_registro(config.archivo_uso).registrar(
+                mensaje.numero, respuesta.consumo.skill, respuesta.consumo.tipo,
+                tokens_entrada=contado.tokens_entrada, tokens_salida=contado.tokens_salida,
+                segundos_audio=respuesta.consumo.segundos_audio,
+            )
+            log.info("USO anotado: %s | %s | tokens entrada=%d salida=%d | consultas a la IA=%d",
+                     respuesta.consumo.tipo, respuesta.consumo.skill or "sin skill",
+                     contado.tokens_entrada, contado.tokens_salida, contado.consultas)
+
+        # 4) Enviarla (en el formato del número escrito en la lista, si hay uno)
         await enviar_texto(config, mensaje.numero, respuesta.texto, formato)
 
-        # 4) Si hay archivos (el acta, el calendario), van después del mensaje.
+        # 5) Si hay archivos (el acta, el calendario), van después del mensaje.
         # Si falla uno, se intentan los demás: el resumen ya se envió.
         for adjunto in respuesta.adjuntos:
             try:

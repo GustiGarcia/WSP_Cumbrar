@@ -98,6 +98,24 @@ Para activar la verificación: poner en el `.env` `VERIFICAR_FIRMA=true` y `META
 secreta de la app de Meta>`, y después `docker compose up -d`. En el arranque, el log tiene que decir
 `verificación de firma: ACTIVADA`.
 
+## 7.2. Mirar el registro de uso
+
+Lo más cómodo es desde WhatsApp: mandarle `/uso` al bot y muestra el resumen del día.
+
+Para verlo desde la PC (la base es un archivo SQLite):
+
+```powershell
+.venv\Scripts\python.exe -c "import sqlite3; [print(f) for f in sqlite3.connect('registro/uso.sqlite').execute('SELECT fecha, numero, skill, tipo, tokens_entrada, tokens_salida FROM uso ORDER BY id DESC LIMIT 20')]"
+```
+
+El total por persona y por día:
+
+```powershell
+.venv\Scripts\python.exe -c "import sqlite3; [print(f) for f in sqlite3.connect('registro/uso.sqlite').execute('SELECT fecha, numero, COUNT(*), SUM(tokens_entrada+tokens_salida) FROM uso GROUP BY fecha, numero ORDER BY fecha DESC')]"
+```
+
+Para poner un tope: `LIMITE_CONSULTAS_DIA=30` en el `.env` y `docker compose up -d`.
+
 ## 8. Pruebas a mano, por WhatsApp
 
 Los tests automáticos no llaman a Meta ni a la IA de verdad: estas pruebas son las que comprueban
@@ -149,6 +167,16 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 4.5 | Guardar ese evento y abrir el calendario | El evento quedó en el día que decía el mensaje |
 | 4.6 | Tocar el link de la tarea de Laura | El evento es de **una hora**, a las 15 (no de todo el día) |
 | 4.7 | `/copy mejorame este título: Soluciones integrales` | **No** aparece el bloque de tareas: solo la skill `reunion` las saca (`tareas: si` en su encabezado) |
+
+### Registro de uso y tope
+
+| # | Mandar | Tiene que pasar |
+|---|---|---|
+| 4.8 | `/uso` | El resumen del día: tus consultas y tokens, y el total del bot |
+| 4.9 | Una consulta cualquiera y después `/uso` otra vez | El número de consultas subió en 1 |
+| 4.10 | Con `LIMITE_CONSULTAS_DIA=2`: tres consultas seguidas | La tercera avisa del límite y **no** llega a la IA (en el log: `TOPE DIARIO alcanzado`) |
+| 4.11 | Con el tope alcanzado: `/ayuda` y `/uso` | Siguen funcionando |
+| 4.12 | `docker compose restart bot` y después `/uso` | Los números **no** se perdieron (la base está fuera del contenedor) |
 
 ### Audios
 

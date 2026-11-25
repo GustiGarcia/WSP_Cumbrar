@@ -20,6 +20,9 @@ services:
       # sin reconstruir ni reiniciar (":ro" = el contenedor solo puede leer)
       - ./data:/app/data:ro
       - ./skills:/app/skills:ro
+      # Registro de uso (SQLite). Va con permiso de escritura y fuera del contenedor,
+      # así los datos sobreviven a un "docker compose down" o a reconstruir la imagen.
+      - ./registro:/app/registro
     # Si el bot se cae o se reinicia la PC (con Docker Desktop abierto), vuelve a arrancar solo
     restart: unless-stopped
 

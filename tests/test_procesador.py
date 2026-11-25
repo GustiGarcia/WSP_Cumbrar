@@ -15,10 +15,12 @@ from app.meta_parser import MensajeEntrante
 
 @pytest.fixture(autouse=True)
 def memoria_limpia():
-    """Cada test arranca sin conversaciones guardadas."""
+    """Cada test arranca sin conversaciones guardadas y con su propio registro de uso."""
     procesador.obtener_memoria.cache_clear()
+    procesador.obtener_registro.cache_clear()
     yield
     procesador.obtener_memoria.cache_clear()
+    procesador.obtener_registro.cache_clear()
 
 
 @pytest.fixture
@@ -44,6 +46,8 @@ def config(tmp_path):
         whatsapp_phone_number_id="123",
         whatsapp_verify_token="x",
         archivo_autorizados=str(archivo),
+        # El registro de uso va a una carpeta temporal, no a la del proyecto.
+        archivo_uso=str(tmp_path / "uso.sqlite"),
     )
 
 
@@ -337,3 +341,78 @@ def test_una_skill_sin_tareas_no_manda_calendario(config_ia, enviados, monkeypat
     enviar("hola", config_ia)   # la skill "general" no declara "tareas: si"
 
     assert "Tareas detectadas" not in enviados[0][1] and documentos == []
+
+
+# ---------- Registro de uso y tope diario ----------
+
+class ProveedorQueCuenta:
+    nombre = "falso"
+
+    def __init__(self):
+        self.llamadas = 0
+
+    async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None):
+        self.llamadas += 1
+        return RespuestaIA(texto="respuesta", tokens_entrada=100, tokens_salida=20)
+
+
+def test_se_anota_el_uso_con_los_tokens_de_todas_las_consultas(config_ia, enviados, monkeypatch):
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    enviar("hola", config_ia)
+
+    registro = procesador.obtener_registro(config_ia.archivo_uso)
+    resumen = registro.resumen_del_dia("5491112345678")
+    assert resumen.consultas == 1
+    # Una sola skill: no hay consulta para elegirla, así que son los tokens de la respuesta.
+    assert (resumen.tokens_entrada, resumen.tokens_salida) == (100, 20)
+
+
+def test_el_tope_corta_las_consultas_del_dia(config_ia, enviados, monkeypatch):
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+    config = config_ia.model_copy(update={"limite_consultas_dia": 2})
+
+    enviar("una", config)
+    enviar("dos", config)
+    enviar("tres", config)
+
+    assert falso.llamadas == 2                                   # la tercera no llegó a la IA
+    assert "límite de 2 consultas por día" in enviados[2][1]
+
+
+def test_con_el_tope_alcanzado_los_comandos_siguen_funcionando(config_ia, enviados, monkeypatch):
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+    config = config_ia.model_copy(update={"limite_consultas_dia": 1})
+
+    enviar("una", config)
+    enviar("/ayuda", config)
+    enviar("/uso", config)
+
+    assert "Comandos disponibles" in enviados[1][1]
+    assert "Uso de hoy" in enviados[2][1]
+
+
+def test_uso_muestra_el_consumo_y_no_gasta_una_consulta(config_ia, enviados, monkeypatch):
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    enviar("hola", config_ia)
+    enviar("/uso", config_ia)
+
+    assert falso.llamadas == 1                                   # /uso no consulta a la IA
+    texto = enviados[1][1]
+    assert "*📊 Uso de hoy*" in texto
+    assert "*Vos:* 1 consultas" in texto and "120 tokens" in texto
+
+
+def test_sin_tope_configurado_no_se_corta_nada(config_ia, enviados, monkeypatch):
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+
+    for numero in range(5):
+        enviar(f"consulta {numero}", config_ia)
+
+    assert falso.llamadas == 5

@@ -18,6 +18,17 @@ class Adjunto:
 
 
 @dataclass
+class Consumo:
+    """Lo que costó responder este mensaje (se anota en el registro de uso)."""
+    tipo: str = "texto"            # "texto" o "audio"
+    skill: str = ""                # con qué skill se respondió
+    tokens_entrada: int = 0
+    tokens_salida: int = 0
+    segundos_audio: float = 0.0
+
+
+@dataclass
 class Respuesta:
     texto: str                                             # el mensaje que se envía
     adjuntos: list[Adjunto] = field(default_factory=list)   # el acta, el calendario...
+    consumo: Consumo | None = None                          # None cuando no se usó la IA

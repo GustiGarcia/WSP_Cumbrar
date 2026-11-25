@@ -52,6 +52,7 @@ app/
   hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
   tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
   documentos.py      el acta de reunión en Word (python-docx)
+  uso.py             registro de consumo en SQLite, tope diario y costo estimado
   ia/
     base.py          interfaz común de proveedores, formato para WhatsApp, fecha de hoy
     gemini.py        proveedor Gemini (con búsqueda en Google para las fuentes)
@@ -66,6 +67,7 @@ app/
 skills/              una skill por archivo .md (perfil, reunión, competencia, copy...)
 data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
+registro/            base SQLite con el uso (no se sube a git; se crea sola)
 plantillas/          opcional: acta.docx con el logo, para que las actas salgan con él
 scripts/
   probar_firma.py    comprueba la verificación de firma sin esperar un mensaje real
@@ -469,6 +471,50 @@ y los links que el modelo pone dentro del texto se reducen al nombre del sitio (
 - El nivel **gratuito** de la API de Gemini puede usar los datos para mejorar los productos de Google.
   Con datos de clientes de la consultora, conviene activar la facturación (nivel pago).
 - A los números no autorizados no se les consulta la IA: no generan costo.
+
+---
+
+## 6.5. Registro de uso y tope diario
+
+El bot anota en una base SQLite (`registro/uso.sqlite`) cuántas consultas hace cada persona y
+cuántos tokens gasta (`app/uso.py`). Sirve para dos cosas distintas:
+
+- **Un tope por persona y por día** (`LIMITE_CONSULTAS_DIA`, 0 = sin tope). Sin esto, con la clave de
+  OpenAI de la consultora y nueve personas, nada impide que alguien mande veinte audios de 25 MB.
+  Cuando alguien llega al tope, el bot se lo dice y **no consulta a la IA**; `/ayuda`, `/nuevo` y `/uso`
+  siguen funcionando igual.
+- **Saber cuánto cuesta de verdad**, con datos en vez de estimaciones. El comando `/uso` muestra:
+
+```
+*📊 Uso de hoy*
+
+*Vos:* 7 de 30 consultas · 21.500 tokens
+      1 audio(s), 2 min
+*Todo el bot:* 23 consultas · 71.000 tokens
+      3 audio(s), 14 min
+
+_Costo aproximado del día: USD 0.37_
+```
+
+El costo solo aparece si se cargan los precios en el `.env` (`PRECIO_ENTRADA_USD` y
+`PRECIO_SALIDA_USD` por millón de tokens, `PRECIO_AUDIO_MINUTO_USD` por minuto de audio). Se dejan
+en 0 por defecto porque cambian seguido y dependen del modelo: hay que copiarlos de la página de
+precios del proveedor.
+
+| Detalle | |
+|---|---|
+| Qué se guarda | Número, skill, fecha y hora, tipo (texto o audio), tokens y segundos de audio |
+| Qué **no** se guarda | Ni el texto de los mensajes ni las respuestas |
+| Dónde | `registro/uso.sqlite`, montado como carpeta en Docker: sobrevive a `docker compose down` y a reconstruir la imagen. Está en `.gitignore` |
+| Cuándo se mira el tope | Antes de consultar a la IA, y en los audios **antes de descargarlos** (es lo más caro) |
+| Si la base falla | Se avisa en el log y el bot responde igual. Si no se puede leer, no se bloquea a nadie: es mejor una consulta de más que un bot mudo |
+
+**Un detalle que importa para que el número sea real:** por cada mensaje puede haber varias consultas
+a la IA (elegir la skill, identificar hablantes, resumir, sacar las tareas). Si se contara solo la
+principal, el costo quedaría muy por debajo: en un audio, la consulta de las tareas es casi tan grande
+como la del resumen. Por eso el proveedor va envuelto en `ProveedorContado` (`app/uso.py`), que suma
+los tokens de **todas** las consultas del mensaje. Es un decorador: por fuera se usa igual que un
+proveedor, así que no hubo que cambiar ninguna de las funciones que lo reciben.
 
 ---
 

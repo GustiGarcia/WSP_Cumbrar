@@ -29,7 +29,7 @@ from app.hablantes import aplicar_nombres, identificar_hablantes
 from app.ia.base import ProveedorIA, formatear_para_whatsapp
 from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir
 from app.meta_parser import MensajeEntrante
-from app.respuestas import Adjunto, Respuesta
+from app.respuestas import Adjunto, Consumo, Respuesta
 from app.skills import cargar_skills
 from app.tareas import Tarea, tareas_y_archivo, texto_tareas
 from app.whatsapp_client import ErrorDescarga, descargar_media
@@ -218,4 +218,6 @@ async def responder_audio(
     elif config.audio_transcripcion in ("txt", "archivo"):
         adjuntos.insert(0, armar_archivo_transcripcion(transcripcion))
 
-    return Respuesta(texto, adjuntos)
+    # Los tokens los suma el procesador (envuelve el proveedor): acá va lo del audio.
+    return Respuesta(texto, adjuntos,
+                     Consumo("audio", skill.nombre, segundos_audio=transcripcion.duracion_segundos))
