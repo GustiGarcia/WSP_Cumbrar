@@ -42,8 +42,9 @@ def test_archivo_de_audio_enviado_como_documento():
     assert (m.tipo, m.nombre_archivo) == ("audio", "reunion.m4a")
 
 
-def test_documento_que_no_es_audio_se_ignora():
-    assert extraer_mensajes(payload_con("document", {"id": "M3", "mime_type": "application/pdf", "filename": "a.pdf"})) == []
+def test_documento_que_no_es_audio_no_se_toma_como_audio():
+    # Un .zip no es audio ni PDF: se ignora. (El PDF se maneja aparte: ver test_pdf.py)
+    assert extraer_mensajes(payload_con("document", {"id": "M3", "mime_type": "application/zip", "filename": "a.zip"})) == []
 
 
 # ---------- Formato del archivo ----------

@@ -30,16 +30,22 @@ EXTENSIONES_AUDIO = (".mp3", ".m4a", ".mp4", ".ogg", ".opus", ".wav", ".webm", "
 
 @dataclass
 class MensajeEntrante:
-    """Un mensaje recibido (texto o audio), solo con los datos que necesitamos."""
+    """Un mensaje recibido (texto, audio o documento), solo con los datos que necesitamos."""
 
     id: str      # identificador único de Meta (wamid...). Sirve para detectar duplicados
     numero: str  # número del remitente tal como lo manda Meta (ej: 5491112345678)
     nombre: str  # nombre de perfil de WhatsApp (puede venir vacío)
-    texto: str   # contenido del mensaje ("" en los audios)
-    tipo: str = "texto"          # "texto" o "audio"
-    media_id: str = ""           # en los audios: id del archivo para descargarlo de Meta
-    mime: str = ""               # en los audios: tipo de archivo (ej: "audio/ogg; codecs=opus")
-    nombre_archivo: str = ""     # en los audios enviados como documento: nombre del archivo
+    texto: str   # el mensaje; en los audios "" y en los documentos la leyenda del archivo
+    tipo: str = "texto"          # "texto", "audio" o "documento"
+    media_id: str = ""           # id del archivo, para descargarlo de Meta
+    mime: str = ""               # tipo de archivo (ej: "audio/ogg; codecs=opus", "application/pdf")
+    nombre_archivo: str = ""     # nombre del archivo, cuando llega como documento
+
+
+def es_pdf(documento: dict) -> bool:
+    """Un documento cuenta como PDF por su tipo o por la extensión del nombre."""
+    return (documento.get("mime_type", "").lower().startswith("application/pdf")
+            or documento.get("filename", "").lower().endswith(".pdf"))
 
 
 def es_documento_de_audio(documento: dict) -> bool:
@@ -55,6 +61,7 @@ def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
 
     - Ignora las notificaciones de estado (statuses).
     - Audios: notas de voz y archivos de audio enviados como documento.
+    - Documentos PDF, con su leyenda (lo que la persona escribió al adjuntarlo).
     - Ignora el resto (imágenes, videos, otros documentos) y deja un log.
     - Si el JSON no tiene la forma esperada, devuelve una lista vacía (no explota).
     """
@@ -116,6 +123,26 @@ def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
                             media_id=datos_audio["id"],
                             mime=datos_audio.get("mime_type", ""),
                             nombre_archivo=datos_audio.get("filename", ""),
+                        )
+                    )
+                    continue
+
+                # Documento PDF: la leyenda del archivo es el pedido ("resumime esto")
+                if tipo == "document" and es_pdf(msg.get("document", {})):
+                    documento = msg["document"]
+                    if not documento.get("id"):
+                        log.warning("Documento sin id de archivo, se ignora: %s", msg)
+                        continue
+                    mensajes.append(
+                        MensajeEntrante(
+                            id=msg["id"],
+                            numero=remitente,
+                            nombre=nombres.get(remitente, ""),
+                            texto=documento.get("caption", "").strip(),
+                            tipo="documento",
+                            media_id=documento["id"],
+                            mime=documento.get("mime_type", ""),
+                            nombre_archivo=documento.get("filename", ""),
                         )
                     )
                     continue

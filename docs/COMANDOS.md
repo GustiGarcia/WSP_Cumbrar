@@ -168,6 +168,16 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 4.6 | Tocar el link de la tarea de Laura | El evento es de **una hora**, a las 15 (no de todo el día) |
 | 4.7 | `/copy mejorame este título: Soluciones integrales` | **No** aparece el bloque de tareas: solo la skill `reunion` las saca (`tareas: si` en su encabezado) |
 
+### Documentos PDF
+
+| # | Mandar | Tiene que pasar |
+|---|---|---|
+| 5.6 | El PDF `docs/ejemplos/contrato_ejemplo.pdf`, con la leyenda *cuánto hay que pagar y cuándo?* | El aviso de "Recibí el documento", y después la respuesta con el monto y **la página citada** (pág. 3) |
+| 5.7 | El mismo PDF **sin leyenda** | Un resumen: qué es, puntos principales, fechas y montos, a tener en cuenta |
+| 5.8 | Después de eso, preguntar `y si quiero cortarlo antes?` | Contesta sobre el mismo documento, sin tener que mandarlo de nuevo (memoria) |
+| 5.9 | Un PDF **escaneado** (una foto pasada a PDF) | Avisa que no tiene texto y que mande el original. En el log: `PDF sin texto` |
+| 5.10 | Un archivo `.zip` o `.xlsx` | No contesta nada. En el log: `Mensaje de tipo 'document' ... ignorado` |
+
 ### Registro de uso y tope
 
 | # | Mandar | Tiene que pasar |

@@ -51,6 +51,7 @@ app/
   audio.py           audios: descarga, transcripción, resumen, acta y tareas
   hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
   tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
+  pdf.py             documentos PDF: descarga, lectura del texto y respuesta
   documentos.py      el acta de reunión en Word (python-docx)
   uso.py             registro de consumo en SQLite, tope diario y costo estimado
   ia/
@@ -273,6 +274,7 @@ busqueda_web: si          (opcional; "no" para skills que no buscan en la web)
 |---|---|---|---|
 | `perfil_empresa.md` | `/perfil` | sí | Perfil de una empresa, cada dato con su fuente |
 | `resumen_reunion.md` | `/reunion` | no | Resumen de notas o transcripción: temas, decisiones, tareas |
+| `documento.md` | `/documento` | no | Lee un PDF y lo resume o responde preguntas, citando las páginas |
 | `general.md` | `/general` | sí | Consultas generales (es la skill por defecto) |
 | `competencia.md` | `/competencia` | sí | Competidores: posicionamiento, mensajes, oportunidades y amenazas |
 | `contenido.md` | `/contenido` | no | Post de redes, mail o newsletter, blog, gacetilla o caso de éxito |
@@ -351,6 +353,42 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 El acta se arma con `python-docx` (`app/documentos.py`). Si existe `plantillas/acta.docx` (por ejemplo con el logo
 de la consultora en el encabezado), el acta se arma sobre esa plantilla. El archivo se sube a Meta
 (`POST /{phone_number_id}/media`) y se manda como documento (`enviar_documento` en `app/whatsapp_client.py`). Se guarda en UTF-8 con marca, para que los acentos se vean bien en el Bloc de notas.
+
+### Documentos PDF
+
+Se le puede mandar al bot **un PDF** y, en la leyenda del archivo, lo que quiere que haga con él
+(`app/pdf.py`):
+
+1. Responde enseguida: *"📄 Recibí el documento. Lo estoy leyendo…"*.
+2. Lo descarga de Meta y le saca el texto con **pypdf**. Este paso no usa IA: es lectura del archivo.
+   Las páginas quedan numeradas en el texto, así la IA puede citar "(pág. 3)".
+3. Le pasa el texto a la skill `documento` junto con el pedido de la leyenda. Sin leyenda, resume.
+
+Ejemplo real, con el contrato de prueba de [docs/ejemplos/contrato_ejemplo.pdf](docs/ejemplos/contrato_ejemplo.pdf)
+y la leyenda *"cuánto hay que pagar y cuándo?"*:
+
+```
+📄 _contrato_acomat.pdf (5 páginas)_
+
+Hay que pagar *USD 2.500 por mes*, entre el día 1 y el 10 de cada mes (pág. 3).
+El contrato empieza el *1/12/2026* y dura 6 meses (págs. 2 y 4).
+
+Si se paga fuera de término, se aplica una mora del 2% mensual (pág. 3).
+```
+
+| Detalle | |
+|---|---|
+| Qué acepta | PDF, por tipo (`application/pdf`) o por la extensión del nombre |
+| Tamaño máximo | 20 MB |
+| Largo máximo | 60.000 caracteres (unos 15.000 tokens). Si el PDF es más largo se lee el principio, se le avisa a la IA y el mensaje lo aclara |
+| **PDF escaneado** | Un PDF hecho de imágenes **no tiene texto**: pypdf no devuelve nada. El bot lo dice con claridad y **no consulta a la IA** en vez de responder cualquier cosa. Leerlo necesitaría OCR o un modelo con visión |
+| PDF con contraseña o dañado | Avisa que no pudo abrirlo y sugiere mandarlo sin contraseña |
+| Privacidad | El PDF **no se guarda**: se procesa en memoria y se descarta. Igual pasa por la IA, así que conviene acordarlo con la consultora antes de mandar documentos de clientes |
+| Memoria | El documento queda en la conversación: se puede seguir preguntando sobre él sin volver a mandarlo |
+| Tope diario | Se mira **antes de descargar** el archivo |
+
+Las **imágenes** todavía no se leen: eso necesita un modelo con visión y cambiar la interfaz de los
+proveedores (`responder` hoy solo recibe texto). Es el paso siguiente.
 
 ### Tareas al calendario
 

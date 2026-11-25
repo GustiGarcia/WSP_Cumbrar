@@ -146,7 +146,12 @@ async def recibir_webhook(
             log.info("DUPLICADO ignorado: %s", mensaje.id)
             continue
 
-        contenido = f"[audio {mensaje.mime or ''}]".replace(" ]", "]") if mensaje.tipo == "audio" else resumir(mensaje.texto)
+        if mensaje.tipo == "audio":
+            contenido = f"[audio {mensaje.mime or ''}]".replace(" ]", "]")
+        elif mensaje.tipo == "documento":
+            contenido = f"[documento {mensaje.nombre_archivo or mensaje.mime}] {resumir(mensaje.texto)}".strip()
+        else:
+            contenido = resumir(mensaje.texto)
         log.info("RECIBIDO <- %s (%s) | %s", mensaje.numero, mensaje.nombre or "sin nombre", contenido)
         tareas.add_task(procesar_mensaje, mensaje, config)
 

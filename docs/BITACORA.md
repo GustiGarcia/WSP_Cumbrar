@@ -308,6 +308,29 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
 
 ---
 
+### 25/11/2026: Lectura de documentos PDF
+
+- Se le puede mandar un PDF al bot y, en la leyenda del archivo, el pedido ("cuánto hay que pagar").
+  Sin leyenda, resume. `app/pdf.py` + skill `documento`.
+- El texto lo saca **pypdf**, sin IA: se numeran las páginas en el texto que recibe el modelo, así
+  puede citar "(pág. 3)". Eso es lo que hace verificable la respuesta.
+- **Un PDF escaneado no tiene texto** (es imágenes): el bot lo dice con claridad y **no consulta a la
+  IA**, en vez de responder cualquier cosa. Leerlo necesitaría OCR o un modelo con visión.
+- Topes: 20 MB de archivo y 60.000 caracteres de texto (unos 15.000 tokens). Si se pasa, se lee el
+  principio, se le avisa al modelo y el mensaje lo aclara.
+- El PDF no se guarda: se procesa en memoria. Igual pasa por la IA, así que conviene acordarlo con la
+  consultora antes de mandar documentos de clientes.
+- **Prueba real:** un contrato de 5 páginas. Sin leyenda devolvió el resumen con montos y plazos,
+  cada dato con su página; con la leyenda "cuánto hay que pagar y cuándo?" contestó
+  "USD 2.500 por mes, del 1 al 10 (pág. 3)". Ejemplo en `docs/ejemplos/contrato_ejemplo.pdf`.
+  251 tests.
+- Los PDF de los tests se arman a mano (`pdf_minimo` en `tests/test_pdf.py`), así no hacen falta
+  archivos de ejemplo ni una dependencia para crearlos.
+- **Falta:** las imágenes. Necesitan un modelo con visión y cambiar la interfaz de los proveedores
+  (`responder` hoy solo recibe texto). Es el paso siguiente.
+
+---
+
 ## 3. Decisiones tomadas (y por qué)
 
 | Decisión | Motivo |

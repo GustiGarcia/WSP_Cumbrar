@@ -8,6 +8,7 @@ Flujo:
     1. ¿El número está autorizado?  -> si no, no se responde nada.
     2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
        Los audios se transcriben y se resumen (ver app/audio.py).
+       Los PDF se leen y se resumen o se responden (ver app/pdf.py).
        Con IA, el enrutador elige la skill (comando, automático o por defecto).
     3. Enviar la respuesta por WhatsApp.
 """
@@ -24,6 +25,7 @@ from app.meta_parser import MensajeEntrante
 from app.respuestas import Consumo, Respuesta
 from app.memoria import MemoriaConversaciones
 from app.enrutador import elegir_skill
+from app.pdf import responder_pdf
 from app.skills import cargar_skills
 from app.tareas import tareas_y_archivo, texto_tareas
 from app.uso import ProveedorContado, RegistroUso, costo_estimado, texto_resumen
@@ -176,20 +178,20 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         # El proveedor va envuelto en ProveedorContado para sumar los tokens de
         # todas las consultas del mensaje (elegir skill, hablantes, resumen, tareas).
         contado = None
-        if mensaje.tipo == "audio" or config.modo_respuesta == "ia":
+        if mensaje.tipo in ("audio", "documento") or config.modo_respuesta == "ia":
             contado = ProveedorContado(obtener_proveedor(config))
             try:
-                if mensaje.tipo == "audio":
-                    # El audio es lo más caro: el tope se mira antes de descargarlo.
+                if mensaje.tipo in ("audio", "documento"):
+                    # Un archivo es lo más caro: el tope se mira antes de descargarlo.
                     if paso_el_tope(config, mensaje.numero):
                         raise TopeAlcanzado
 
                     def recordar(skill: str, pregunta: str, respuesta_ia: str) -> None:
-                        # Después de un audio se puede seguir preguntando sobre esa reunión.
+                        # Después se puede seguir preguntando sobre esa reunión o ese documento.
                         memoria_de(config).guardar(mensaje.numero, skill, pregunta, respuesta_ia)
 
-                    respuesta = await responder_audio(mensaje, config, lambda: contado,
-                                                      avisar, recordar)
+                    responder = responder_audio if mensaje.tipo == "audio" else responder_pdf
+                    respuesta = await responder(mensaje, config, lambda: contado, avisar, recordar)
                 else:
                     respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero, contado)
             except TopeAlcanzado:
