@@ -515,14 +515,15 @@ cuántos tokens gasta (`app/uso.py`). Sirve para dos cosas distintas:
 *📊 Uso de hoy*
 
 *Vos:* 7 de 30 consultas · 21.500 tokens
-      1 audio(s), 2 min
+      1 audio, 2 min
 *Todo el bot:* 23 consultas · 71.000 tokens
-      3 audio(s), 14 min
+      3 audios, 14 min
 
 _Costo aproximado del día: USD 0.37_
 ```
 
-El costo solo aparece si se cargan los precios en el `.env` (`PRECIO_ENTRADA_USD` y
+Si todavía no hubo consultas, lo dice con esas palabras en vez de mostrar una fila de ceros, que
+parecía un error. El costo solo aparece si se cargan los precios en el `.env` (`PRECIO_ENTRADA_USD` y
 `PRECIO_SALIDA_USD` por millón de tokens, `PRECIO_AUDIO_MINUTO_USD` por minuto de audio). Se dejan
 en 0 por defecto porque cambian seguido y dependen del modelo: hay que copiarlos de la página de
 precios del proveedor.

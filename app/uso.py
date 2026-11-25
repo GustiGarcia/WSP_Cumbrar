@@ -172,18 +172,35 @@ def costo_estimado(resumen: Resumen, precio_entrada: float, precio_salida: float
             + resumen.segundos_audio / 60 * precio_audio_minuto)
 
 
-def texto_resumen(mio: Resumen, total: Resumen, costo: float = 0.0, limite: int = 0) -> str:
-    """El mensaje del comando /uso."""
+def texto_resumen(mio: Resumen, total: Resumen, costo: float | None = None, limite: int = 0) -> str:
+    """
+    El mensaje del comando /uso.
+    costo: None si no se cargaron los precios en el .env; si hay precios, se muestra
+    siempre (aunque dé 0), así se ve que están configurados.
+    """
     lineas = ["*📊 Uso de hoy*", ""]
-    tope = f" de {limite}" if limite else ""
-    lineas.append(f"*Vos:* {mio.consultas}{tope} consultas · {mio.tokens:,} tokens".replace(",", "."))
-    if mio.audios:
-        lineas.append(f"      {mio.audios} audio(s), {round(mio.segundos_audio / 60)} min")
+    if not total.consultas:
+        lineas.append("Todavía no hay consultas hoy. _(este comando no se cuenta)_")
+        if costo is not None:
+            lineas.append("")
+            lineas.append("_Precios cargados: el costo aparece con la primera consulta._")
+        return "\n".join(lineas)
 
-    lineas.append(f"*Todo el bot:* {total.consultas} consultas · {total.tokens:,} tokens".replace(",", "."))
-    if total.audios:
-        lineas.append(f"      {total.audios} audio(s), {round(total.segundos_audio / 60)} min")
+    def bloque(titulo: str, resumen: Resumen, tope: str = "") -> list[str]:
+        palabra = "consulta" if resumen.consultas == 1 and not tope else "consultas"
+        miles = f"{resumen.tokens:,}".replace(",", ".")      # 16850 -> 16.850
+        filas = [f"*{titulo}:* {resumen.consultas}{tope} {palabra} · {miles} tokens"]
+        if resumen.audios:
+            audios = "audio" if resumen.audios == 1 else "audios"
+            filas.append(f"      {resumen.audios} {audios}, {round(resumen.segundos_audio / 60)} min")
+        return filas
 
-    if costo:
-        lineas += ["", f"_Costo aproximado del día: USD {costo:.2f}_"]
+    lineas += bloque("Vos", mio, f" de {limite}" if limite else "")
+    lineas += bloque("Todo el bot", total)
+
+    if costo is not None:
+        # 4 decimales cuando es menos de un centavo: con texto, un día entero puede
+        # dar USD 0,003 y "0.00" parecería que el costo no se está calculando.
+        importe = f"{costo:.2f}" if costo >= 0.01 else f"{costo:.4f}"
+        lineas += ["", f"_Costo aproximado del día: USD {importe}_"]
     return "\n".join(lineas)

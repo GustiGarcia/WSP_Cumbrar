@@ -109,9 +109,34 @@ def test_texto_de_uso_sin_tope_ni_precios():
     assert "de 0 consultas" not in texto and "USD" not in texto
 
 
+def test_un_dia_sin_consultas_lo_dice_y_no_muestra_ceros():
+    # Si solo dice "0 consultas, 0 tokens" parece que el registro no funciona.
+    texto = texto_resumen(Resumen(), Resumen())
+    assert "Todavía no hay consultas hoy" in texto
+    assert "este comando no se cuenta" in texto
+
+
+def test_un_dia_sin_consultas_avisa_que_los_precios_estan_cargados():
+    texto = texto_resumen(Resumen(), Resumen(), costo=0.0)
+    assert "Precios cargados" in texto
+
+
+def test_con_precios_el_costo_se_muestra_aunque_sea_cero():
+    # Así se ve que los precios del .env se están leyendo.
+    texto = texto_resumen(Resumen(consultas=1), Resumen(consultas=1), costo=0.0)
+    assert "USD 0.0000" in texto
+
+
+def test_un_costo_de_menos_de_un_centavo_se_muestra_con_cuatro_decimales():
+    texto = texto_resumen(Resumen(consultas=1), Resumen(consultas=1), costo=0.0031)
+    assert "USD 0.0031" in texto
+
+
 def test_texto_de_uso_muestra_los_audios():
     mio = Resumen(consultas=2, audios=1, segundos_audio=150)
-    assert "1 audio(s), 2 min" in texto_resumen(mio, mio)
+    assert "1 audio, 2 min" in texto_resumen(mio, mio)
+    dos = Resumen(consultas=3, audios=2, segundos_audio=300)
+    assert "2 audios, 5 min" in texto_resumen(dos, dos)
 
 
 # ---------- El proveedor que cuenta los tokens ----------

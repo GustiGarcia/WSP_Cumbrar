@@ -405,7 +405,7 @@ def test_uso_muestra_el_consumo_y_no_gasta_una_consulta(config_ia, enviados, mon
     assert falso.llamadas == 1                                   # /uso no consulta a la IA
     texto = enviados[1][1]
     assert "*📊 Uso de hoy*" in texto
-    assert "*Vos:* 1 consultas" in texto and "120 tokens" in texto
+    assert "*Vos:* 1 consulta" in texto and "120 tokens" in texto
 
 
 def test_sin_tope_configurado_no_se_corta_nada(config_ia, enviados, monkeypatch):

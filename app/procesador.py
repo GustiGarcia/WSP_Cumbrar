@@ -94,8 +94,9 @@ def respuesta_de_uso(config: Configuracion, numero: str) -> Respuesta:
     """El comando /uso: el consumo del día, de la persona y de todo el bot."""
     registro = obtener_registro(config.archivo_uso)
     total = registro.resumen_del_dia()
-    costo = costo_estimado(total, config.precio_entrada_usd, config.precio_salida_usd,
-                           config.precio_audio_minuto_usd)
+    # Sin precios en el .env no se muestra ninguna línea de costo (costo=None).
+    precios = (config.precio_entrada_usd, config.precio_salida_usd, config.precio_audio_minuto_usd)
+    costo = costo_estimado(total, *precios) if any(precios) else None
     return Respuesta(texto_resumen(registro.resumen_del_dia(numero), total, costo,
                                    config.limite_consultas_dia))
 
