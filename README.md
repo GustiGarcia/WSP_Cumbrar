@@ -467,10 +467,36 @@ y los links que el modelo pone dentro del texto se reducen al nombre del sitio (
 
 ### Costos y privacidad
 
-- Cada consulta registra en el log los tokens de entrada y salida, para estimar el gasto real.
+Precios de los modelos que usa el bot, de la página oficial de OpenAI
+([developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing),
+consultada el 25/11/2026 — conviene volver a mirarla antes de presupuestar):
+
+| Modelo | Para qué | Precio |
+|---|---|---|
+| `gpt-6-luna` | Las respuestas | USD 0,10 por millón de tokens de entrada · USD 0,50 por millón de salida |
+| `gpt-4o-transcribe-diarize` | Transcribir separando hablantes | USD 0,006 por minuto de audio |
+| `gpt-transcribe` | Respaldo, sin separar hablantes | USD 0,0045 por minuto |
+
+Esos son los tres valores que van en `PRECIO_ENTRADA_USD`, `PRECIO_SALIDA_USD` y
+`PRECIO_AUDIO_MINUTO_USD` para que `/uso` muestre el costo del día.
+
+**Lo que se aprende al mirar los números:** en una reunión grabada, **casi todo el costo es la
+transcripción**, no la IA. Una reunión de 30 minutos sale alrededor de USD 0,18 de transcripción, y
+las tres consultas a Luna (hablantes, resumen y tareas) suman menos de un centavo. Para las consultas
+de texto, con Luna hacen falta más de mil para gastar un dólar. Es un cálculo aproximado, hecho sobre
+unos 150 tokens por minuto de habla: el dato exacto de cada día lo da `/uso`.
+
+Otras cosas a tener en cuenta:
+
+- Cada consulta registra en el log los tokens de entrada y salida, y queda anotada en el registro de
+  uso (sección 6.5), que es lo que permite saber el gasto real en vez de estimarlo.
+- Los tokens de la transcripción **no** se cuentan como tokens: el precio por minuto ya los incluye,
+  así que si se contaran los dos se estaría cobrando dos veces.
 - El nivel **gratuito** de la API de Gemini puede usar los datos para mejorar los productos de Google.
   Con datos de clientes de la consultora, conviene activar la facturación (nivel pago).
 - A los números no autorizados no se les consulta la IA: no generan costo.
+- `gpt-4o-transcribe-diarize` tiene **baja anunciada para el 26/02/2027**. El reemplazo que separa
+  hablantes hay que elegirlo antes de esa fecha; `gpt-transcribe` es más barato pero no los separa.
 
 ---
 
