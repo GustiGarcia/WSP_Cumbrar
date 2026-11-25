@@ -50,10 +50,20 @@ def payload_estado():
 
 
 def payload_imagen():
-    """Un mensaje que no es texto (imagen)."""
+    """Un mensaje con una imagen (foto de WhatsApp)."""
     payload = payload_texto(mensaje_id="wamid.IMG")
     mensaje = payload["entry"][0]["changes"][0]["value"]["messages"][0]
     mensaje["type"] = "image"
     del mensaje["text"]
     mensaje["image"] = {"id": "MEDIA_ID", "mime_type": "image/jpeg"}
+    return payload
+
+
+def payload_video():
+    """Un mensaje de un tipo que el bot no maneja (video)."""
+    payload = payload_texto(mensaje_id="wamid.VIDEO")
+    mensaje = payload["entry"][0]["changes"][0]["value"]["messages"][0]
+    mensaje["type"] = "video"
+    del mensaje["text"]
+    mensaje["video"] = {"id": "MEDIA_ID", "mime_type": "video/mp4"}
     return payload

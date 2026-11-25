@@ -15,25 +15,33 @@ import logging
 from google import genai
 from google.genai import errors, types
 
-from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA, Turno
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, Imagen, RespuestaIA, Turno
 
 log = logging.getLogger(__name__)
 
 CODIGO_CUOTA_AGOTADA = 429
 
 
-def armar_entrada(pregunta: str, historial: list[Turno] | None):
+def partes_del_pedido(pregunta: str, imagenes: list[Imagen] | None) -> list:
+    """El texto del pedido y, si hay, las imágenes (los bytes van directo, sin subirlas)."""
+    partes = [types.Part(text=pregunta)]
+    for imagen in imagenes or []:
+        partes.append(types.Part.from_bytes(data=imagen.contenido, mime_type=imagen.mime))
+    return partes
+
+
+def armar_entrada(pregunta: str, historial: list[Turno] | None, imagenes: list[Imagen] | None = None):
     """
-    Sin historial: la pregunta sola. Con historial: la conversación como lista de
-    "contents" de Gemini (role "user" / "model") y al final la pregunta nueva.
+    Sin historial ni imágenes: la pregunta sola. Si hay algo de eso, la conversación como
+    lista de "contents" de Gemini (role "user" / "model") y al final el pedido nuevo.
     """
-    if not historial:
+    if not historial and not imagenes:
         return pregunta
     contenidos = [
         types.Content(role="user" if t.rol == "usuario" else "model", parts=[types.Part(text=t.texto)])
-        for t in historial
+        for t in historial or []
     ]
-    return contenidos + [types.Content(role="user", parts=[types.Part(text=pregunta)])]
+    return contenidos + [types.Content(role="user", parts=partes_del_pedido(pregunta, imagenes))]
 
 
 def extraer_fuentes(respuesta) -> list[Fuente]:
@@ -83,8 +91,10 @@ class ProveedorGemini:
         )
 
     async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
-                        historial: list[Turno] | None = None) -> RespuestaIA:
-        entrada = armar_entrada(pregunta, historial)  # la pregunta con la conversación anterior
+                        historial: list[Turno] | None = None,
+                        imagenes: list[Imagen] | None = None) -> RespuestaIA:
+        # La pregunta, con la conversación anterior y las imágenes si hay
+        entrada = armar_entrada(pregunta, historial, imagenes)
         # Busca solo si la skill lo pide (busqueda_web) Y está activado en el .env (self.busqueda_web).
         pidio_busqueda = busqueda_web
         con_busqueda = pidio_busqueda and self.busqueda_web

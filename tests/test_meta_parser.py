@@ -1,6 +1,6 @@
 """Tests del parseo del JSON de Meta."""
 from app.meta_parser import extraer_mensajes
-from tests.ejemplos import payload_estado, payload_imagen, payload_texto
+from tests.ejemplos import payload_estado, payload_imagen, payload_texto, payload_video
 
 
 def test_extrae_mensaje_de_texto():
@@ -18,8 +18,14 @@ def test_ignora_notificaciones_de_estado():
     assert extraer_mensajes(payload_estado()) == []
 
 
-def test_ignora_mensajes_que_no_son_texto():
-    assert extraer_mensajes(payload_imagen()) == []
+def test_ignora_los_tipos_que_el_bot_no_maneja():
+    # Un video no se procesa. (Las imágenes sí: ver test_imagenes.py)
+    assert extraer_mensajes(payload_video()) == []
+
+
+def test_una_imagen_se_reconoce():
+    imagen = extraer_mensajes(payload_imagen())[0]
+    assert (imagen.tipo, imagen.media_id, imagen.mime) == ("imagen", "MEDIA_ID", "image/jpeg")
 
 
 def test_saca_espacios_y_ignora_texto_vacio():

@@ -35,11 +35,23 @@ class MensajeEntrante:
     id: str      # identificador único de Meta (wamid...). Sirve para detectar duplicados
     numero: str  # número del remitente tal como lo manda Meta (ej: 5491112345678)
     nombre: str  # nombre de perfil de WhatsApp (puede venir vacío)
-    texto: str   # el mensaje; en los audios "" y en los documentos la leyenda del archivo
-    tipo: str = "texto"          # "texto", "audio" o "documento"
+    texto: str   # el mensaje; en los audios "" y en documentos e imágenes la leyenda del archivo
+    tipo: str = "texto"          # "texto", "audio", "documento" o "imagen"
     media_id: str = ""           # id del archivo, para descargarlo de Meta
     mime: str = ""               # tipo de archivo (ej: "audio/ogg; codecs=opus", "application/pdf")
     nombre_archivo: str = ""     # nombre del archivo, cuando llega como documento
+
+
+# Imágenes que el modelo puede mirar. GIF y otros formatos no los acepta.
+MIMES_IMAGEN = ("image/jpeg", "image/png", "image/webp")
+EXTENSIONES_IMAGEN = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def es_imagen(datos: dict) -> bool:
+    """Una imagen en un formato que los modelos con visión aceptan."""
+    mime = datos.get("mime_type", "").lower().split(";")[0].strip()
+    nombre = datos.get("filename", "").lower()
+    return mime in MIMES_IMAGEN or nombre.endswith(EXTENSIONES_IMAGEN)
 
 
 def es_pdf(documento: dict) -> bool:
@@ -61,7 +73,7 @@ def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
 
     - Ignora las notificaciones de estado (statuses).
     - Audios: notas de voz y archivos de audio enviados como documento.
-    - Documentos PDF, con su leyenda (lo que la persona escribió al adjuntarlo).
+    - Documentos PDF e imágenes, con su leyenda (lo que la persona escribió al adjuntarlos).
     - Ignora el resto (imágenes, videos, otros documentos) y deja un log.
     - Si el JSON no tiene la forma esperada, devuelve una lista vacía (no explota).
     """
@@ -127,22 +139,30 @@ def extraer_mensajes(payload: dict) -> list[MensajeEntrante]:
                     )
                     continue
 
-                # Documento PDF: la leyenda del archivo es el pedido ("resumime esto")
+                # Archivos: PDF o imagen. La leyenda es el pedido ("resumime esto").
+                # Una foto puede llegar como "image" o adjunta como documento.
+                archivo, clase = None, ""
                 if tipo == "document" and es_pdf(msg.get("document", {})):
-                    documento = msg["document"]
-                    if not documento.get("id"):
-                        log.warning("Documento sin id de archivo, se ignora: %s", msg)
+                    archivo, clase = msg["document"], "documento"
+                elif tipo == "image" and es_imagen(msg.get("image", {})):
+                    archivo, clase = msg["image"], "imagen"
+                elif tipo == "document" and es_imagen(msg.get("document", {})):
+                    archivo, clase = msg["document"], "imagen"
+
+                if archivo is not None:
+                    if not archivo.get("id"):
+                        log.warning("Archivo sin id, se ignora: %s", msg)
                         continue
                     mensajes.append(
                         MensajeEntrante(
                             id=msg["id"],
                             numero=remitente,
                             nombre=nombres.get(remitente, ""),
-                            texto=documento.get("caption", "").strip(),
-                            tipo="documento",
-                            media_id=documento["id"],
-                            mime=documento.get("mime_type", ""),
-                            nombre_archivo=documento.get("filename", ""),
+                            texto=archivo.get("caption", "").strip(),
+                            tipo=clase,
+                            media_id=archivo["id"],
+                            mime=archivo.get("mime_type", ""),
+                            nombre_archivo=archivo.get("filename", ""),
                         )
                     )
                     continue

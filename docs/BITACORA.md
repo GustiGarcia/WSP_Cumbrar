@@ -331,6 +331,30 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
 
 ---
 
+### 25/11/2026: Imágenes (modelo con visión)
+
+- Se le puede mandar una foto con el pedido en la leyenda: pizarrón de una reunión, factura, captura
+  de un error. `app/imagenes.py` + skill `imagen`.
+- Para esto hubo que **cambiar la interfaz de los proveedores**: `responder()` ahora recibe
+  `imagenes`. La foto no se sube a ningún lado: va dentro de la consulta, en base64 ("data URL" en
+  OpenAI, bytes directos en Gemini). Los dos proveedores lo implementan.
+- **Dos errores en la primera prueba real**, los dos arreglados:
+  1. Mandé las partes (texto + foto) como entrada suelta y la API las tomó por una lista de
+     mensajes: *"Invalid value: 'input_text'"*. Las partes van siempre dentro de un mensaje.
+  2. Peor: ese error se reportó como "el modelo no puede mirar imágenes", porque yo buscaba la
+     palabra "image" en el texto del error y la respuesta de la API listaba "image_generation_call"
+     entre los valores válidos. **Un error de formato quedó disfrazado de otra cosa.** Ahora se
+     buscan frases ("does not support image input"), no palabras sueltas, y hay un test con ese
+     error exacto.
+- **Prueba real:** foto de un pizarrón con temas y tareas. Sin leyenda, lo transcribió completo;
+  con la leyenda "pasame las tareas con el responsable", devolvió las tres tareas y resolvió
+  "viernes" y "lunes" en fechas (vie 27/11, lun 30/11). Ejemplo en `docs/ejemplos/pizarron.jpg`.
+  269 tests.
+- La skill pide transcribir **tal cual** y avisar cuando un número no está nítido: un monto o un CUIT
+  mal leído causa un problema de verdad, y es el riesgo principal de esta función.
+
+---
+
 ## 3. Decisiones tomadas (y por qué)
 
 | Decisión | Motivo |

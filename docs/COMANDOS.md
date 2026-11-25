@@ -178,6 +178,16 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 5.9 | Un PDF **escaneado** (una foto pasada a PDF) | Avisa que no tiene texto y que mande el original. En el log: `PDF sin texto` |
 | 5.10 | Un archivo `.zip` o `.xlsx` | No contesta nada. En el log: `Mensaje de tipo 'document' ... ignorado` |
 
+### Imágenes
+
+| # | Mandar | Tiene que pasar |
+|---|---|---|
+| 5.11 | La foto `docs/ejemplos/pizarron.jpg` **sin leyenda** | La describe y transcribe el texto tal cual |
+| 5.12 | La misma foto con la leyenda *pasame las tareas con el responsable* | Las tres tareas con su responsable y la fecha resuelta (vie 27/11, lun 30/11) |
+| 5.13 | Una foto de una factura, preguntando *cuánto es el total?* | El monto. Si no está nítido, tiene que decirlo en vez de arriesgar |
+| 5.14 | Una foto movida o muy oscura | Avisa que no se lee y pide otra |
+| 5.15 | Un GIF | No contesta nada (los modelos no aceptan ese formato) |
+
 ### Registro de uso y tope
 
 | # | Mandar | Tiene que pasar |

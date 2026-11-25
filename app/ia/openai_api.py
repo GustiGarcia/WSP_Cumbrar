@@ -12,13 +12,14 @@ Si la búsqueda no está disponible para el modelo (error 400), se vuelve a
 preguntar sin búsqueda y la respuesta sale marcada como "sin verificar".
 Si no hay saldo o se pasa el límite (error 429), se avisa con ErrorCuotaIA.
 """
+import base64
 import logging
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import openai
 from openai import AsyncOpenAI
 
-from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, RespuestaIA, Turno
+from app.ia.base import AVISO_SIN_BUSQUEDA, ErrorCuotaIA, Fuente, Imagen, RespuestaIA, Turno
 
 log = logging.getLogger(__name__)
 
@@ -33,15 +34,35 @@ def limpiar_url(url: str) -> str:
     return urlunsplit(partes._replace(query=urlencode(parametros)))
 
 
-def armar_entrada(pregunta: str, historial: list[Turno] | None):
+def contenido_del_pedido(pregunta: str, imagenes: list[Imagen] | None):
     """
-    Sin historial: la pregunta sola. Con historial: la lista de mensajes de la conversación
-    (formato de la Responses API: role "user" / "assistant") y al final la pregunta nueva.
+    El contenido del último mensaje. Sin imágenes es el texto solo; con imágenes,
+    una lista de partes. Las imágenes van como "data URL" (el archivo en base64
+    dentro de la propia URL), así no hay que subirlas a ningún lado primero.
     """
-    if not historial:
+    if not imagenes:
         return pregunta
-    mensajes = [{"role": "user" if t.rol == "usuario" else "assistant", "content": t.texto} for t in historial]
-    return mensajes + [{"role": "user", "content": pregunta}]
+    partes = [{"type": "input_text", "text": pregunta}]
+    for imagen in imagenes:
+        en_base64 = base64.b64encode(imagen.contenido).decode("ascii")
+        partes.append({"type": "input_image", "image_url": f"data:{imagen.mime};base64,{en_base64}"})
+    return partes
+
+
+def armar_entrada(pregunta: str, historial: list[Turno] | None, imagenes: list[Imagen] | None = None):
+    """
+    Sin historial ni imágenes: la pregunta sola. Si hay algo de eso, la lista de mensajes
+    de la conversación (formato de la Responses API: role "user" / "assistant") y al final
+    el pedido nuevo.
+    """
+    if not historial and not imagenes:
+        return pregunta
+    mensajes = [{"role": "user" if t.rol == "usuario" else "assistant", "content": t.texto}
+                for t in historial or []]
+    # Las partes (texto + imágenes) van SIEMPRE dentro de un mensaje: si se mandara
+    # la lista de partes como entrada suelta, la API la toma por una lista de
+    # mensajes y rechaza la consulta ("Invalid value: 'input_text'").
+    return mensajes + [{"role": "user", "content": contenido_del_pedido(pregunta, imagenes)}]
 
 
 def extraer_fuentes(respuesta) -> list[Fuente]:
@@ -86,8 +107,10 @@ class ProveedorOpenAI:
         )
 
     async def responder(self, pregunta: str, instrucciones: str, busqueda_web: bool = True,
-                        historial: list[Turno] | None = None) -> RespuestaIA:
-        entrada = armar_entrada(pregunta, historial)  # la pregunta con la conversación anterior
+                        historial: list[Turno] | None = None,
+                        imagenes: list[Imagen] | None = None) -> RespuestaIA:
+        # La pregunta, con la conversación anterior y las imágenes si hay
+        entrada = armar_entrada(pregunta, historial, imagenes)
         # Busca solo si la skill lo pide (busqueda_web) Y está activado en el .env (self.busqueda_web).
         pidio_busqueda = busqueda_web
         con_busqueda = pidio_busqueda and self.busqueda_web

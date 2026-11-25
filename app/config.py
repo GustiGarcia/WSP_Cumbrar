@@ -72,8 +72,9 @@ class Configuracion(BaseSettings):
     tareas_archivo_ics: bool = False
     skill_audio: str = "reunion"                              # skill que resume los audios
 
-    # --- Documentos PDF (ver app/pdf.py) ---
+    # --- Documentos PDF e imágenes (ver app/pdf.py y app/imagenes.py) ---
     skill_documento: str = "documento"                        # skill que lee los PDF
+    skill_imagen: str = "imagen"                              # skill que mira las fotos
     # Cómo mandar la transcripción completa: docx = acta en Word (resumen + transcripción, editable),
     # txt = archivo de texto, mensaje = pegada debajo del resumen, no = solo el resumen. ("archivo" = txt)
     audio_transcripcion: Literal["docx", "txt", "archivo", "mensaje", "no"] = "docx"

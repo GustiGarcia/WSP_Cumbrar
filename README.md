@@ -52,6 +52,7 @@ app/
   hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
   tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
   pdf.py             documentos PDF: descarga, lectura del texto y respuesta
+  imagenes.py        fotos: descarga y consulta a un modelo con visión
   documentos.py      el acta de reunión en Word (python-docx)
   uso.py             registro de consumo en SQLite, tope diario y costo estimado
   ia/
@@ -275,6 +276,7 @@ busqueda_web: si          (opcional; "no" para skills que no buscan en la web)
 | `perfil_empresa.md` | `/perfil` | sí | Perfil de una empresa, cada dato con su fuente |
 | `resumen_reunion.md` | `/reunion` | no | Resumen de notas o transcripción: temas, decisiones, tareas |
 | `documento.md` | `/documento` | no | Lee un PDF y lo resume o responde preguntas, citando las páginas |
+| `imagen.md` | `/imagen` | no | Mira una foto (pizarrón, factura, captura) y la describe o transcribe |
 | `general.md` | `/general` | sí | Consultas generales (es la skill por defecto) |
 | `competencia.md` | `/competencia` | sí | Competidores: posicionamiento, mensajes, oportunidades y amenazas |
 | `contenido.md` | `/contenido` | no | Post de redes, mail o newsletter, blog, gacetilla o caso de éxito |
@@ -387,8 +389,36 @@ Si se paga fuera de término, se aplica una mora del 2% mensual (pág. 3).
 | Memoria | El documento queda en la conversación: se puede seguir preguntando sobre él sin volver a mandarlo |
 | Tope diario | Se mira **antes de descargar** el archivo |
 
-Las **imágenes** todavía no se leen: eso necesita un modelo con visión y cambiar la interfaz de los
-proveedores (`responder` hoy solo recibe texto). Es el paso siguiente.
+### Imágenes
+
+Se le puede mandar **una foto** con lo que quiere que haga en la leyenda (`app/imagenes.py`). Sirve
+para lo que aparece todo el tiempo en una consultora: la foto de un pizarrón después de una reunión,
+una factura, la captura de un error. Sin leyenda, la describe y transcribe lo que se lea.
+
+Prueba real con [docs/ejemplos/pizarron.jpg](docs/ejemplos/pizarron.jpg) y la leyenda
+*"pasame las tareas con el responsable"*:
+
+```
+🖼️ - Martin: propuesta — vie 27/11.
+- Laura: llamar al proveedor — lun 30/11, 15 hs.
+- Gus: armar el informe.
+```
+
+Resolvió "viernes" y "lunes" en fechas porque a la skill se le agrega **qué día es hoy**, igual que
+a las demás.
+
+**Cómo viaja la foto:** no se sube a ningún lado. Va dentro de la propia consulta, en base64 (una
+"data URL" en OpenAI, los bytes directos en Gemini). Para eso, `responder()` recibe ahora un
+parámetro `imagenes` (`app/ia/base.py`), que los dos proveedores implementan.
+
+| Detalle | |
+|---|---|
+| Formatos | JPEG, PNG y WebP. Otros (GIF, por ejemplo) se ignoran, porque los modelos no los aceptan |
+| Tamaño máximo | 5 MB, que es también el límite de WhatsApp |
+| Cómo puede llegar | Como foto o adjuntada como archivo |
+| Si el modelo no ve | Se explica que hay que configurar un modelo con visión, en vez de dejar a la persona sin respuesta |
+| Privacidad | La foto **no se guarda**: se procesa en memoria. Igual pasa por la IA |
+| Qué pide la skill | Transcribir **tal cual**, no completar lo tapado o borroso ("[no se lee]") y avisar cuando un número no está nítido: un monto o un CUIT mal leído causa un problema de verdad |
 
 ### Tareas al calendario
 

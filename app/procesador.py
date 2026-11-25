@@ -9,6 +9,7 @@ Flujo:
     2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
        Los audios se transcriben y se resumen (ver app/audio.py).
        Los PDF se leen y se resumen o se responden (ver app/pdf.py).
+       Las imágenes se le pasan a un modelo con visión (ver app/imagenes.py).
        Con IA, el enrutador elige la skill (comando, automático o por defecto).
     3. Enviar la respuesta por WhatsApp.
 """
@@ -25,6 +26,7 @@ from app.meta_parser import MensajeEntrante
 from app.respuestas import Consumo, Respuesta
 from app.memoria import MemoriaConversaciones
 from app.enrutador import elegir_skill
+from app.imagenes import responder_imagen
 from app.pdf import responder_pdf
 from app.skills import cargar_skills
 from app.tareas import tareas_y_archivo, texto_tareas
@@ -45,6 +47,16 @@ MENSAJE_LIMITE = (
     "Llegaste al límite de {limite} consultas por día. "
     "Se renueva mañana; si necesitás más, avisale al administrador del bot. (/uso para ver tu consumo)"
 )
+
+
+# Mensajes que traen un archivo. Los tres avisan primero ("recibí el audio...")
+# porque pueden tardar, y cada uno tiene su propia función.
+TIPOS_CON_ARCHIVO = ("audio", "documento", "imagen")
+
+
+def funcion_del_tipo(tipo: str):
+    """Qué función responde cada tipo de archivo. Se resuelve al llamarla, no al importar."""
+    return {"audio": responder_audio, "documento": responder_pdf, "imagen": responder_imagen}[tipo]
 
 
 class TopeAlcanzado(Exception):
@@ -178,10 +190,10 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         # El proveedor va envuelto en ProveedorContado para sumar los tokens de
         # todas las consultas del mensaje (elegir skill, hablantes, resumen, tareas).
         contado = None
-        if mensaje.tipo in ("audio", "documento") or config.modo_respuesta == "ia":
+        if mensaje.tipo in TIPOS_CON_ARCHIVO or config.modo_respuesta == "ia":
             contado = ProveedorContado(obtener_proveedor(config))
             try:
-                if mensaje.tipo in ("audio", "documento"):
+                if mensaje.tipo in TIPOS_CON_ARCHIVO:
                     # Un archivo es lo más caro: el tope se mira antes de descargarlo.
                     if paso_el_tope(config, mensaje.numero):
                         raise TopeAlcanzado
@@ -190,7 +202,7 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
                         # Después se puede seguir preguntando sobre esa reunión o ese documento.
                         memoria_de(config).guardar(mensaje.numero, skill, pregunta, respuesta_ia)
 
-                    responder = responder_audio if mensaje.tipo == "audio" else responder_pdf
+                    responder = funcion_del_tipo(mensaje.tipo)
                     respuesta = await responder(mensaje, config, lambda: contado, avisar, recordar)
                 else:
                     respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero, contado)
