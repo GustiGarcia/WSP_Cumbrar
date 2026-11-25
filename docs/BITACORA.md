@@ -359,6 +359,9 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
   interfaz. Se agregaron dos tests que lo cubren: uno compara las firmas de `ProveedorContado.responder`
   y `ProveedorIA.responder`, y otro manda una foto por el camino completo (procesador → contador →
   proveedor). 271 tests.
+- **Confirmado por WhatsApp real (25/11):** andan los PDF, las imágenes, `/uso` con el costo y los
+  links al calendario. Lo único de estas etapas que quedó sin probar en el teléfono es el `.ics`
+  (está apagado por defecto).
 
 ---
 
