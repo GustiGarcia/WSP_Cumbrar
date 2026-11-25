@@ -85,6 +85,19 @@ Antes hay que apagar el contenedor, o los dos pelean por el puerto 8000.
 
 ---
 
+## 7.1. Probar la firma del webhook
+
+```powershell
+.venv\Scripts\python.exe scripts/probar_firma.py
+```
+
+Manda tres pedidos al webhook (bien firmado, con el cuerpo cambiado y sin firma) y dice qué contestó
+cada uno. No manda ningún mensaje de WhatsApp: usa un aviso de estado, de los que el bot ignora.
+
+Para activar la verificación: poner en el `.env` `VERIFICAR_FIRMA=true` y `META_APP_SECRET=<la clave
+secreta de la app de Meta>`, y después `docker compose up -d`. En el arranque, el log tiene que decir
+`verificación de firma: ACTIVADA`.
+
 ## 8. Pruebas a mano, por WhatsApp
 
 Los tests automáticos no llaman a Meta ni a la IA de verdad: estas pruebas son las que comprueban

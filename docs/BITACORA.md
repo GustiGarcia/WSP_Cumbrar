@@ -263,6 +263,26 @@ Y un tercero, que cambió la decisión de fondo:
 
 ---
 
+### 25/11/2026: Firma del webhook lista para activar
+
+- Antes de activarla, se revisó el código (`app/seguridad.py`): estaba bien, calcula el HMAC sobre el
+  **cuerpo crudo** y compara con `compare_digest` (tiempo constante). Se le hicieron dos arreglos:
+  acepta el hexadecimal en mayúsculas, y compara como bytes (con texto, una cabecera con un carácter
+  no ASCII hacía fallar `compare_digest`, y eso habría sido un error 500 en vez de un rechazo limpio).
+- El log ahora distingue los dos motivos de rechazo, porque la causa es muy distinta: **sin cabecera**
+  el pedido no vino de Meta; **con una firma que no coincide** lo más probable es que `META_APP_SECRET`
+  esté mal copiado, y en ese caso NINGÚN mensaje se procesa. El log lo dice con esas palabras.
+- `scripts/probar_firma.py`: manda tres pedidos al webhook (bien firmado, cuerpo cambiado, sin firma) y
+  comprueba 200 / 401 / 401, sin esperar un mensaje real. Usa un aviso de estado, de los que el bot
+  ignora, así que no le manda nada a nadie por WhatsApp.
+- **Prueba real:** con un servidor aparte en el puerto 8001 y `VERIFICAR_FIRMA=true`, los cinco casos
+  dieron lo esperado (bien firmado 200, cuerpo cambiado 401, secreto equivocado 401, sin cabecera 401,
+  firma en mayúsculas 200). 210 tests.
+- **Falta que yo haga:** copiar el App Secret de Meta al `.env` y activar `VERIFICAR_FIRMA=true`.
+- Se actualizó el bloque de estructura del README, que no tenía los módulos nuevos.
+
+---
+
 ## 3. Decisiones tomadas (y por qué)
 
 | Decisión | Motivo |

@@ -122,7 +122,15 @@ async def recibir_webhook(
     if config.verificar_firma:
         firma = request.headers.get("X-Hub-Signature-256")
         if not firma_valida(cuerpo, firma, config.meta_app_secret):
-            log.warning("Firma inválida o ausente: pedido descartado")
+            # Se distinguen los dos casos porque la causa es muy distinta: sin cabecera,
+            # el pedido no vino de Meta; con cabecera que no coincide, lo más probable es
+            # que META_APP_SECRET esté mal copiado (y entonces NINGÚN mensaje se procesa).
+            if not firma:
+                log.warning("POST sin la cabecera X-Hub-Signature-256: descartado "
+                            "(si esperabas un mensaje real, revisá que venga de Meta)")
+            else:
+                log.error("La firma no coincide: pedido descartado. Revisar META_APP_SECRET "
+                          "en el .env (tiene que ser la clave secreta de la app de Meta)")
             return Response(status_code=401)
 
     # 2) Interpretar el JSON

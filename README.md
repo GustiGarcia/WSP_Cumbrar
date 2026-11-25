@@ -41,26 +41,38 @@ WhatsApp ──> Meta ──POST──> ngrok ──> FastAPI /webhook/whatsapp
 app/
   main.py            rutas GET/POST del webhook; responde 200 y agenda el trabajo
   config.py          lee el .env y valida que no falte nada
-  meta_parser.py     extrae los mensajes de texto del JSON de Meta
+  meta_parser.py     extrae del JSON de Meta los mensajes de texto y de audio
   procesador.py      filtra autorizados y decide qué responder (eco o IA)
+  respuestas.py      lo que se contesta: el texto y los archivos que lo acompañan
   autorizados.py     lista de números autorizados (fuente archivo; preparado para Sheets)
-  skills.py          lee la skill (instrucciones en Markdown)
+  skills.py          lee las skills (.md con encabezado)
+  enrutador.py       elige la skill: comando, conversación en curso o elección de la IA
+  memoria.py         memoria de conversación por persona (en RAM)
+  audio.py           audios: descarga, transcripción, resumen, acta y tareas
+  hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
+  tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
+  documentos.py      el acta de reunión en Word (python-docx)
   ia/
-    base.py          interfaz común de proveedores + formato para WhatsApp
+    base.py          interfaz común de proveedores, formato para WhatsApp, fecha de hoy
     gemini.py        proveedor Gemini (con búsqueda en Google para las fuentes)
+    openai_api.py    proveedor OpenAI (GPT Luna), con búsqueda web y citas
+    transcripcion.py transcripción de audio con OpenAI, separando quién habló
     fabrica.py       elige el proveedor según PROVEEDOR_IA
-  whatsapp_client.py envía mensajes por la Graph API (reintenta formatos 549 / 54 / 15)
+  whatsapp_client.py envía mensajes y archivos por la Graph API (formatos 549 / 54 / 15)
   telefonos.py       normalización de números de Argentina
   seguridad.py       verificación de la firma X-Hub-Signature-256
   duplicados.py      recuerda ids de mensajes ya procesados
   logs.py            formato de los logs en consola
-skills/
-  perfil_empresa.md  instrucciones de la IA: fuentes por dato, "No encontrado", formato
+skills/              una skill por archivo .md (perfil, reunión, competencia, copy...)
 data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
+plantillas/          opcional: acta.docx con el logo, para que las actas salgan con él
+scripts/
+  probar_firma.py    comprueba la verificación de firma sin esperar un mensaje real
 tests/               tests con pytest
 docs/BITACORA.md     registro de trabajo, decisiones y pendientes
 docs/COMANDOS.md     comandos (Docker, ngrok, tests) y pruebas a mano por WhatsApp
+docs/DECISIONES.md   decisiones abiertas, con opciones y costos
 Dockerfile           receta de la imagen de Docker
 docker-compose.yml   cómo levantar el bot (y el túnel ngrok opcional) con Docker
 requirements.txt     dependencias para correr el bot
@@ -460,15 +472,46 @@ y los links que el modelo pone dentro del texto se reducen al nombre del sitio (
 
 ---
 
-## 7. Verificación de firma (opcional)
+## 7. Verificación de firma
 
-Meta firma cada POST con el **App Secret** de la app (cabecera `X-Hub-Signature-256`).
-Si se activa, el servidor rechaza con 401 cualquier pedido que no venga de Meta.
+Meta firma cada POST con el **App Secret** de la app, en la cabecera `X-Hub-Signature-256`:
+
+    X-Hub-Signature-256: sha256=<HMAC-SHA256 del cuerpo, en hexadecimal>
+
+El servidor calcula la misma firma con su App Secret y, si no coincide, responde **401** y no procesa
+nada. Sin esto, cualquiera que conozca la URL del webhook puede mandarle un POST y hacer que el bot
+responda (y gaste consultas de IA).
+
+Dos detalles que importan (`app/seguridad.py`):
+
+- La firma se calcula sobre el **cuerpo crudo**, los bytes tal como llegaron. Si se usara el JSON ya
+  interpretado y vuelto a escribir, cualquier diferencia de espacios o de orden rompería la firma.
+- La comparación va con `hmac.compare_digest`, que compara en **tiempo constante**: si se comparara con
+  `==`, el tiempo de respuesta dejaría adivinar la firma carácter por carácter.
+
+Para activarla:
 
 ```
 VERIFICAR_FIRMA=true
 META_APP_SECRET=<Meta for Developers → Configuración de la app → Básica → Clave secreta de la app>
 ```
+
+Y después `docker compose up -d` (alcanza con recrear el contenedor: no cambió el código).
+
+**Cómo saber que quedó bien:** en el arranque, el log dice `verificación de firma: ACTIVADA`. Para
+probarla sin esperar un mensaje real:
+
+```powershell
+.venv\Scripts\python.exe scripts/probar_firma.py
+```
+
+Manda tres pedidos al webhook (bien firmado, con el cuerpo cambiado y sin firma) y comprueba que
+den 200, 401 y 401. Usa un aviso de estado, de los que el bot ignora, así que no le manda ningún
+mensaje de WhatsApp a nadie.
+
+**Si el App Secret queda mal copiado**, el bot deja de procesar *todos* los mensajes. Por eso el log
+distingue los dos casos: sin cabecera avisa que el pedido no vino de Meta, y con una firma que no
+coincide dice directamente que hay que revisar `META_APP_SECRET`.
 
 ---
 

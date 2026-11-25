@@ -26,7 +26,10 @@ def firma_valida(cuerpo: bytes, cabecera: str | None, app_secret: str) -> bool:
     """True si la cabecera X-Hub-Signature-256 corresponde al cuerpo recibido."""
     if not cabecera or not cabecera.startswith(PREFIJO):
         return False
-    recibida = cabecera[len(PREFIJO):]
+    # .lower(): el hexadecimal de Meta viene en minúsculas, pero así no dependemos de eso.
+    recibida = cabecera[len(PREFIJO):].strip().lower()
     esperada = calcular_firma(cuerpo, app_secret)
+    # Se comparan como bytes: con texto, compare_digest falla si la cabecera trae
+    # algún carácter que no sea ASCII (y eso sería un error 500 en vez de un rechazo).
     # compare_digest compara en tiempo constante (evita ataques por tiempo de respuesta).
-    return hmac.compare_digest(esperada, recibida)
+    return hmac.compare_digest(esperada.encode("utf-8"), recibida.encode("utf-8"))
