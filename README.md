@@ -3,14 +3,24 @@
 Servidor en Python que recibe mensajes de WhatsApp por la **WhatsApp Cloud API** de Meta y los responde.
 Es la versión "con código propio" del prototipo hecho en n8n.
 
-**Estado actual: Etapa 4 — todo lo anterior, listo para correr también en Docker.**
+**Estado actual: funcionando con el número real de la consultora** (+54 9 261 389-2309), probado
+por WhatsApp de punta a punta. 272 tests.
 
 | Etapa | Contenido | Estado |
 |---|---|---|
-| 1 | Verificación de Meta, recepción, eco, duplicados, firma opcional, números AR | ✅ |
+| 1 | Verificación de Meta, recepción, eco, duplicados, firma, números AR | ✅ |
 | 2 | Filtro de números autorizados (archivo; después Google Sheets) | ✅ |
-| 3 | Respuestas con IA (Gemini; preparado para GPT Luna u otros) + skill "perfil de empresa" | ✅ |
+| 3 | Respuestas con IA (Gemini y OpenAI, intercambiables) + skills en Markdown | ✅ |
 | 4 | Docker + docker-compose (con túnel ngrok opcional) | ✅ |
+| 5 | Varias skills con enrutador y memoria de conversación | ✅ |
+| 6 | Audios de reuniones: transcripción con hablantes, resumen y acta en Word | ✅ |
+| 7 | Tareas de la reunión con link al calendario | ✅ |
+| 8 | Registro de uso, costo y tope diario por persona (`/uso`) | ✅ |
+| 9 | Documentos PDF e imágenes | ✅ |
+
+Falta activar la **verificación de firma** (el código está, falta el App Secret de Meta) y pasar la
+memoria de conversación a disco, para que no se borre al reiniciar. Lo demás pendiente, en la
+bitácora.
 
 Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
 Decisiones pendientes (IA, número, pagos, alojamiento) con opciones y costos: [docs/DECISIONES.md](docs/DECISIONES.md).

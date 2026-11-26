@@ -411,49 +411,76 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
 ## 6. Qué tengo que hacer (fuera del código y del `.env`)
 
 > Las opciones, beneficios y costos de cada decisión están en [DECISIONES.md](DECISIONES.md).
+> Última revisión de esta lista: **26/11/2026**.
 
-### Para probar (mañana)
-- [ ] Crear el `.env` y `data/autorizados.txt` (ver README, secciones 3 y 6).
-- [ ] Cortar el ngrok de n8n y apuntarlo al puerto 8000.
-- [ ] En Meta: Webhook → Editar → **Verificar y guardar** (misma URL, mismo verify token).
-- [ ] Probar en orden: eco → filtro → Gemini → "No encontrado".
-- [ ] Anotar resultados y errores (copiar las líneas `ERROR` / `WARNING` de la consola).
-- [ ] Al terminar, volver a apuntar ngrok al 5678 si sigo usando n8n.
+### Ya hecho (queda como registro)
+- [x] `.env` y `data/autorizados.txt` creados y funcionando.
+- [x] ngrok apuntando al puerto 8000, con dominio fijo; el webhook verificado en Meta.
+- [x] Probado de punta a punta: eco, filtro de autorizados e IA.
+- [x] API key de Gemini creada (hoy el bot usa OpenAI; Gemini quedó como alternativa).
+- [x] API key de OpenAI con saldo, modelo `gpt-6-luna`.
+- [x] Línea nueva conseguida y conectada: **+54 9 261 389-2309**, nombre visible "DuE Consultora".
+- [x] **System User con token permanente** (no vence).
+- [x] Probado por WhatsApp real: audios, acta en Word, tareas al calendario, PDF, imágenes y `/uso`.
 
-### En Google AI Studio
-- [ ] Crear la API key de Gemini (aistudio.google.com → Get API key).
-- [ ] Decidir si activar la facturación. **El nivel gratuito puede usar los datos** para mejorar los productos de Google; con datos de clientes conviene el nivel pago.
-- [ ] Revisar las condiciones de uso de "Grounding with Google Search" (piden mostrar las sugerencias de búsqueda donde la interfaz lo permita).
+### Trabado (necesita que recupere el acceso)
+- [ ] **Entrar a la cuenta de Facebook**: Meta rechaza la contraseña, y la pide siempre para mostrar
+      el App Secret. Sin eso no se puede activar la firma.
+- [ ] Copiar el **App Secret** (Configuración de la app → Básica) y poner `VERIFICAR_FIRMA=true`.
+      El código ya está listo y probado; se comprueba con `scripts/probar_firma.py`.
+- [ ] **Volver a activar la autenticación en dos pasos** del Facebook, que se desactivó el 20/11 para
+      resolver el problema del teléfono. Con app de autenticación, no por SMS.
 
 ### En Meta (para dejarlo funcionando de verdad)
-- [ ] Pedir a la consultora que la app y la cuenta de WhatsApp Business (WABA) estén en el **Business Manager de la empresa**, no en mi cuenta personal.
-- [ ] Conseguir una **línea nueva** (chip prepago o fijo) que no esté registrada en WhatsApp. Después de conectarla, esa línea no se puede usar en la app de WhatsApp.
-- [ ] Agregar el número en WhatsApp Manager, cargar el **nombre visible** (Meta lo aprueba) y verificar con el código.
-- [ ] **Verificar la empresa** en el Centro de seguridad (CUIT, constancia, dominio). Es gratis y puede tardar de días a semanas.
-- [ ] Cargar un **medio de pago** en WhatsApp Manager (sin él, Meta corta los envíos que se cobran).
-- [ ] Crear un **System User** con token permanente (permisos `whatsapp_business_messaging` y `whatsapp_business_management`).
-- [ ] Copiar el **App Secret** (Configuración de la app → Básica) y activar `VERIFICAR_FIRMA=true`.
-- [ ] Revisar la **tabla oficial de precios** de Meta para Argentina (mensajes de servicio desde el 1/10/2026).
+- [ ] **Migrar el número a una cuenta de la consultora.** Hoy la cuenta de WhatsApp Business (WABA)
+      es la del local ("Flusty Tienda de Mascotas") y el medio de pago es una tarjeta personal.
+      Esto es lo más importante que queda: el bot de la consultora no puede depender de eso.
+- [ ] Una vez migrado: cargar el **medio de pago de la empresa** en WhatsApp Manager.
+- [ ] **Verificar la empresa** en el Centro de seguridad (CUIT, constancia, dominio). Gratis, puede
+      tardar de días a semanas. **Ojo:** elegir la empresa que corresponde; declarar otra puede hacer
+      que Meta restrinja la cuenta.
+- [ ] Revisar la **tabla oficial de precios** de Meta para Argentina (mensajes de servicio desde el
+      1/10/2026). Hasta ahora los mensajes salieron sin costo porque los inicia el usuario.
 
 ### Con la consultora (decisiones)
-- [ ] Aprobar el presupuesto mensual (sección 5).
-- [ ] Elegir el alojamiento: **PC de la oficina** (gratis, pero se cae si se apaga) o **VPS** (~5 a 7 USD por mes, recomendado).
-- [ ] Definir quién mantiene el bot (renovar claves, dar de alta y de baja usuarios): 1 o 2 horas por mes.
-- [ ] Confirmar la lista de las 9 personas autorizadas.
+- [ ] Aprobar el presupuesto mensual (sección 5). Dato real: una reunión de 30 min sale unos
+      USD 0,18, y de eso casi todo es la transcripción. `/uso` muestra el gasto del día.
+- [ ] Elegir el alojamiento: **PC de la oficina** (gratis, pero se cae si se apaga) o **VPS**
+      (~5 a 7 USD por mes, recomendado).
+- [ ] Definir quién mantiene el bot (renovar claves, altas y bajas de usuarios): 1 o 2 horas por mes.
+- [ ] Confirmar la lista de las 9 personas autorizadas (hoy está cargado solo mi número).
+- [ ] Decidir el **tope diario** por persona (`LIMITE_CONSULTAS_DIA`, hoy sin tope).
+- [ ] Acordar que los **documentos y fotos pasan por la IA**: hace falta saber si pueden mandar
+      material de clientes.
+- [ ] Pedir los archivos de las **6 skills propias de DuE** (auditorías, inteligencia competitiva).
+- [ ] Pedir un `.docx` con el logo para `plantillas/acta.docx`, y que las actas salgan con la
+      identidad de la consultora.
 - [ ] Revisar con ellos la skill de perfil de empresa: ¿faltan o sobran campos?
 
+### Si en algún momento se vuelve a Gemini
+- [ ] Decidir si activar la facturación: **el nivel gratuito puede usar los datos** para mejorar los
+      productos de Google. Con datos de clientes conviene el nivel pago.
+- [ ] Revisar las condiciones de "Grounding with Google Search" (piden mostrar las sugerencias de
+      búsqueda donde la interfaz lo permita).
+
 ### Para la defensa
-- [ ] Preparar la comparación n8n vs. código (punto de partida abajo).
+- [ ] Terminar la comparación n8n vs. código (punto de partida abajo).
 - [ ] Practicar la explicación del flujo: webhook → 200 → segundo plano → filtro → IA → envío.
 - [ ] Mostrar los tests en vivo (`pytest -v`) y los logs de una consulta real.
+- [ ] Preparar el guion de la demo: un mensaje de texto, un audio de reunión, un PDF y una foto.
+- [ ] Elegir qué errores contar. Los mejores: el formato del número argentino (131030), el `.ics` que
+      WhatsApp abre como texto, y el del contador de tokens, donde **los tests pasaban y la función
+      estaba rota** porque probaban la pieza y no el camino.
 
 | | n8n | Código propio |
 |---|---|---|
 | Cómo se arma | Nodos que se conectan arrastrando | Funciones en Python |
-| Pruebas automáticas | Difícil | 63 tests con pytest |
+| Pruebas automáticas | Difícil | 272 tests con pytest |
 | Control de versiones | Exportar un JSON | Git, con un commit por etapa |
 | Casos especiales (549/54, duplicados, firma) | Nodos de código sueltos | Módulos propios, cada uno con sus tests |
 | Cambiar de IA | Cambiar nodos | Cambiar `PROVEEDOR_IA` en el `.env` |
+| Agregar una habilidad | Armar un flujo nuevo | Un archivo `.md` en `skills/`, sin tocar código |
+| Control del costo | Lo que muestre la plataforma | Registro propio por persona y por día (`/uso`) |
 | Velocidad para prototipar | Más rápido | Más lento al principio |
 | Dependencias | n8n corriendo (o su plan pago) | Solo Python o Docker |
 
@@ -461,12 +488,14 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
 
 ## 7. Próximas etapas técnicas
 
-| Etapa | Contenido |
-|---|---|
-| — | Probar el filtro y Gemini con WhatsApp real |
-| — | Probar un mensaje real pasando por Docker y unir `etapa-4-docker` a `main` |
-| Futuro | Lista de autorizados en Google Sheets |
-| Futuro | Proveedor GPT Luna (pasos en el README) |
-| Futuro | Memoria de conversación, comando `/nuevo` |
-| Futuro | Audios a texto, lectura de PDFs e imágenes, preguntas sobre documentos internos |
-| Futuro | Límite diario de consultas por persona y registro de uso |
+Lo hecho está en el registro de trabajo (sección 2). Lo que queda:
+
+| Prioridad | Qué | Por qué |
+|---|---|---|
+| Alta | **Memoria de conversación en SQLite** | Hoy está en RAM: cada reinicio corta el hilo de todos. Mismo patrón que el registro de uso |
+| Media | **Audios de más de 25 MB** | Una reunión de una hora en buena calidad no entra. Habría que cortarla con ffmpeg, que suma peso a la imagen de Docker |
+| Media | **Google Calendar con cuenta de servicio** | Que el evento se cree solo, sin tocar el link. Necesita decidir de quién es el calendario |
+| Media | **Lista de autorizados en Google Sheets** | Para que la consultora dé altas y bajas sin tocar un archivo |
+| Baja | **Reintento de envío a Meta** | Si falla el envío de un mensaje, hoy se pierde |
+| Baja | **PDF escaneados (OCR o visión)** | Hoy se avisa que no tienen texto. Ya hay visión: se podrían pasar las páginas como imágenes |
+| Baja | **Respaldo del registro de uso** | Es un archivo SQLite en la PC; si se pierde, se pierde el historial de consumo |
