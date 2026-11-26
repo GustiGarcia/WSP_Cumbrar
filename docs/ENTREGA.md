@@ -73,8 +73,8 @@ Media jornada de trabajo, y es lo único de código que falta.
 
 - [ ] **`VERIFICAR_FIRMA=true`** con el App Secret. Hoy está en `false`: cualquiera que adivine la URL del
       webhook puede mandar mensajes falsos y hacer gastar IA. Está programado y con tests; falta activarlo.
-- [ ] **Límite de consultas por persona y por día.** *Todavía no está programado* (figura como pendiente en
-      [DECISIONES.md](DECISIONES.md)). Sin esto, una persona curiosa agota el saldo en una tarde.
+- [ ] **Poner el límite de consultas por persona y por día** (`LIMITE_CONSULTAS_DIA`, hoy sin tope).
+      Ya está programado; falta decidir el número. Sin esto, una persona curiosa agota el saldo en una tarde.
 - [ ] **Límite de gasto** en el panel de OpenAI.
 - [ ] Los **9 números reales** en `data/autorizados.txt`. Si la lista la va a mantener la consultora,
       pasarla a Google Sheets (ya está previsto en el código).
@@ -104,6 +104,10 @@ Media jornada de trabajo, y es lo único de código que falta.
 
 ---
 
+> El plan completo, con las opciones de cada decisión y los tiempos, está en
+> **[Migracion-a-la-consultora.pdf](Migracion-a-la-consultora.pdf)**, que es el documento para
+> llevar a la reunión con Gerardo. Este archivo es el checklist de trabajo.
+
 ## Lo que falta técnicamente (y lo que no)
 
 | | Estado |
@@ -111,10 +115,11 @@ Media jornada de trabajo, y es lo único de código que falta.
 | Webhook, filtro de autorizados, duplicados, números argentinos | Listo y probado |
 | Respuestas con IA, varias skills, enrutador, memoria | Listo y probado |
 | Audios: transcripción, nombres de los hablantes, resumen, acta en Word | Listo y probado |
-| Tareas de la reunión con link al calendario | Listo; falta probar el link desde un teléfono |
-| Docker, tests (208), documentación | Listo |
+| Tareas de la reunión con link al calendario | Listo y probado |
+| PDFs e imágenes | Listo y probado |
+| Registro de uso, costo y tope diario por persona | Listo y probado |
+| Docker, tests (288), documentación | Listo |
 | Firma del webhook (`VERIFICAR_FIRMA`) | Programado, **sin activar** |
-| Límite de consultas por persona | **Sin programar** |
 | Autorizados en Google Sheets | **Sin programar** (hoy es un archivo) |
 | Audios de más de 25 MB (reuniones de más de una hora) | **Sin programar**: habría que cortar el audio en partes |
 | Crear el evento en el calendario **solo**, sin tocar el link | **Sin programar**: necesita la API de Google Calendar, una cuenta de servicio y decidir de quién es el calendario |
