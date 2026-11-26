@@ -49,9 +49,13 @@ class Configuracion(BaseSettings):
     skill_por_defecto: str = "general"         # la que se usa si no se elige otra
     skills_automatico: bool = True             # sin comando, la IA elige la skill
 
-    # --- Memoria de conversación (en RAM, por número) ---
+    # --- Memoria de conversación (por número) ---
     memoria_minutos: float = 30                # se olvida después de este tiempo sin mensajes
     memoria_max_mensajes: int = 10             # cuántos mensajes anteriores se le pasan a la IA
+    # true: se guarda en un archivo y sobrevive al reinicio, pero el texto de las
+    # conversaciones queda escrito en la PC. false: solo en RAM, no toca el disco.
+    memoria_en_disco: bool = True
+    archivo_memoria: str = "registro/memoria.sqlite"
     ia_busqueda_web: bool = True               # buscar en Google para tener fuentes reales
 
     # --- Gemini (Google AI Studio) ---

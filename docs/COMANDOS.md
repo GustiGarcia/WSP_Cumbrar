@@ -148,6 +148,8 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 2.1 | `/copy mejorame este título: Soluciones integrales` | Propuestas de título |
 | 2.2 | Enseguida: `más corto` | Sigue trabajando sobre lo anterior, no arranca de cero. En el log: `memoria: N mensajes` |
 | 2.3 | `/nuevo` | "empezamos de cero"; después de esto ya no se acuerda de lo anterior |
+| 2.4 | Empezar algo con `/copy`, después `docker compose restart bot`, y seguir con `más corto` | **Sigue el hilo**: la memoria aguanta el reinicio (`MEMORIA_EN_DISCO=true`) |
+| 2.5 | Con `MEMORIA_EN_DISCO=false` y `docker compose up -d`, repetir la 2.4 | Ahora **no** se acuerda: la memoria estaba solo en RAM |
 
 ### La fecha de hoy
 

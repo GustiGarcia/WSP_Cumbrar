@@ -363,6 +363,27 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
   links al calendario. Lo único de estas etapas que quedó sin probar en el teléfono es el `.ics`
   (está apagado por defecto).
 
+### 26/11/2026: La memoria de conversación aguanta el reinicio
+
+- `MemoriaEnDisco` en `app/memoria.py`: la conversación se guarda en SQLite
+  (`registro/memoria.sqlite`) en vez de en RAM, así reconstruir el contenedor no corta el hilo de
+  las 9 personas. También hace falta si algún día el bot corre con varios procesos: con la memoria
+  en RAM, cada uno tendría la suya y las respuestas saldrían inconsistentes.
+- Son **dos clases con la misma interfaz** (RAM y disco) y el procesador usa la que diga
+  `MEMORIA_EN_DISCO`, sin saber cuál es. Hay un test que compara las dos interfaces para que no se
+  desfasen, igual que el del contador de tokens.
+- **La contra, que se habló antes de hacerlo:** es el único lugar donde se persiste el **texto** de
+  las conversaciones, que puede tener datos de clientes. El registro de uso, a propósito, no guarda
+  texto. Por eso la memoria en disco **borra sola lo vencido en cada consulta**: el archivo tiene lo
+  de los últimos 30 minutos, no un historial. Si la consultora prefiere que nada se escriba,
+  `MEMORIA_EN_DISCO=false` y vuelve a ser como antes.
+- Se usa la hora del reloj y no un contador interno, porque el vencimiento tiene que seguir valiendo
+  después de un reinicio.
+- Si la base falla, el bot responde igual y se sigue sin conversación anterior: perder el contexto
+  molesta, quedarse sin respuesta es peor.
+- 284 tests. **Falta probarlo por WhatsApp:** empezar una conversación, reiniciar el contenedor y
+  seguir el hilo (pruebas 2.4 y 2.5 de COMANDOS.md).
+
 ---
 
 ## 3. Decisiones tomadas (y por qué)
@@ -492,7 +513,6 @@ Lo hecho está en el registro de trabajo (sección 2). Lo que queda:
 
 | Prioridad | Qué | Por qué |
 |---|---|---|
-| Alta | **Memoria de conversación en SQLite** | Hoy está en RAM: cada reinicio corta el hilo de todos. Mismo patrón que el registro de uso |
 | Media | **Audios de más de 25 MB** | Una reunión de una hora en buena calidad no entra. Habría que cortarla con ffmpeg, que suma peso a la imagen de Docker |
 | Media | **Google Calendar con cuenta de servicio** | Que el evento se cree solo, sin tocar el link. Necesita decidir de quién es el calendario |
 | Media | **Lista de autorizados en Google Sheets** | Para que la consultora dé altas y bajas sin tocar un archivo |

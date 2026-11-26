@@ -24,7 +24,7 @@ from app.ia.base import ErrorCuotaIA, con_fecha_de_hoy, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
 from app.respuestas import Consumo, Respuesta
-from app.memoria import MemoriaConversaciones
+from app.memoria import MemoriaConversaciones, MemoriaEnDisco
 from app.enrutador import elegir_skill
 from app.imagenes import responder_imagen
 from app.pdf import responder_pdf
@@ -78,13 +78,19 @@ def generar_respuesta_eco(texto: str) -> Respuesta:
 
 
 @lru_cache
-def obtener_memoria(minutos: float, maximo_mensajes: int) -> MemoriaConversaciones:
-    """Una sola memoria para todo el bot (se crea la primera vez y se reutiliza)."""
+def obtener_memoria(minutos: float, maximo_mensajes: int, archivo: str = ""):
+    """
+    Una sola memoria para todo el bot (se crea la primera vez y se reutiliza).
+    Con archivo, se guarda en disco y sobrevive al reinicio; sin archivo, en RAM.
+    """
+    if archivo:
+        return MemoriaEnDisco(archivo, minutos=minutos, maximo_mensajes=maximo_mensajes)
     return MemoriaConversaciones(minutos=minutos, maximo_mensajes=maximo_mensajes)
 
 
-def memoria_de(config: Configuracion) -> MemoriaConversaciones:
-    return obtener_memoria(config.memoria_minutos, config.memoria_max_mensajes)
+def memoria_de(config: Configuracion):
+    archivo = config.archivo_memoria if config.memoria_en_disco else ""
+    return obtener_memoria(config.memoria_minutos, config.memoria_max_mensajes, archivo)
 
 
 @lru_cache

@@ -46,8 +46,9 @@ def config(tmp_path):
         whatsapp_phone_number_id="123",
         whatsapp_verify_token="x",
         archivo_autorizados=str(archivo),
-        # El registro de uso va a una carpeta temporal, no a la del proyecto.
+        # El registro de uso y la memoria van a una carpeta temporal, no a la del proyecto.
         archivo_uso=str(tmp_path / "uso.sqlite"),
+        archivo_memoria=str(tmp_path / "memoria.sqlite"),
     )
 
 

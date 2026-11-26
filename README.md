@@ -57,7 +57,7 @@ app/
   autorizados.py     lista de números autorizados (fuente archivo; preparado para Sheets)
   skills.py          lee las skills (.md con encabezado)
   enrutador.py       elige la skill: comando, conversación en curso o elección de la IA
-  memoria.py         memoria de conversación por persona (en RAM)
+  memoria.py         memoria de conversación por persona (en RAM o en SQLite)
   audio.py           audios: descarga, transcripción, resumen, acta y tareas
   hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
   tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
@@ -322,9 +322,29 @@ varias idas y vueltas:
 - **Un comando** (`/perfil …`, `/reunion …`) empieza un tema nuevo, sin arrastrar lo anterior.
 - **`/nuevo`** borra la memoria y empieza de cero.
 - **Después de resumir un audio** se puede preguntar sobre esa reunión (*"¿qué tareas le quedaron a Martín?"*).
-- Se guarda **solo en memoria (RAM)**: se olvida a los `MEMORIA_MINUTOS` (30) sin mensajes, con `/nuevo`
-  o al reiniciar el bot. Se le pasan a la IA los últimos `MEMORIA_MAX_MENSAJES` (10).
+- Se olvida a los `MEMORIA_MINUTOS` (30) sin mensajes, o con `/nuevo`. Se le pasan a la IA los
+  últimos `MEMORIA_MAX_MENSAJES` (10).
 - En los logs: `SKILL: copy (conversación) | memoria: 2 mensajes`.
+
+**Dónde se guarda** (`MEMORIA_EN_DISCO`):
+
+| | `true` (por defecto) | `false` |
+|---|---|---|
+| Dónde | Un archivo SQLite (`registro/memoria.sqlite`) | Solo en RAM |
+| Al reiniciar el bot | **Se mantiene**: reconstruir el contenedor no corta el hilo de nadie | Se pierde |
+| Con varios procesos | Todos ven la misma conversación | Cada proceso tiene la suya, y las respuestas salen inconsistentes |
+| El texto en el disco | **Queda escrito** en la PC donde corre el bot | Nunca toca el disco |
+
+Las dos formas son clases con la misma interfaz (`MemoriaConversaciones` y `MemoriaEnDisco`), y el
+procesador usa la que diga el `.env` sin saber cuál es. Hay un test que compara las dos interfaces
+para que no se desfasen.
+
+**Por qué es una decisión y no una mejora obvia:** guardar en disco es lo que hace que la
+conversación aguante un reinicio, pero también es el **único lugar donde se persiste el texto** de lo
+que se habla con el bot, que puede incluir datos de clientes. (El registro de uso, a propósito, no
+guarda texto.) Por eso la memoria en disco **borra sola lo vencido** en cada consulta: el archivo
+tiene las conversaciones de los últimos 30 minutos, no un historial. Si la consultora prefiere que
+nada se escriba, `MEMORIA_EN_DISCO=false` y vuelve a ser como antes.
 
 ### Audios de reuniones
 
