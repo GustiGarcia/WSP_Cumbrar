@@ -137,5 +137,15 @@ async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str) -
         respuesta = await cliente.audio.transcriptions.create(model=modelo, file=archivo)
     except openai.RateLimitError as error:
         raise ErrorCuotaIA(str(error)) from error
+
+    # La transcripción simple no devuelve la duración del audio. Consecuencias:
+    # el mensaje no muestra "Audio de X min" y, sobre todo, los minutos de audio
+    # NO se suman al costo del día (ver app/uso.py): el gasto queda por debajo
+    # del real. Pasa solo cuando el modelo con hablantes falla, así que se avisa.
+    duracion = float(getattr(respuesta, "duration", 0) or 0)
+    if not duracion:
+        log.warning("La transcripción simple no trajo la duración del audio: "
+                    "esos minutos no se van a contar en el costo del día")
     texto = (respuesta.text or "").strip()
-    return Transcripcion(texto=texto, con_hablantes=False, texto_con_tiempos=texto, modelo=modelo)
+    return Transcripcion(texto=texto, con_hablantes=False, duracion_segundos=duracion,
+                         texto_con_tiempos=texto, modelo=modelo)

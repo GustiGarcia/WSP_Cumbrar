@@ -5,8 +5,8 @@
     PROVEEDOR_IA=openai   -> ProveedorOpenAI  (app/ia/openai_api.py)
 
 Para agregar otro proveedor:
-    1. Crear app/ia/<nombre>.py con una clase que tenga nombre = "<nombre>"
-       y el método async responder(pregunta, instrucciones) -> RespuestaIA.
+    1. Crear app/ia/<nombre>.py con una clase que tenga nombre = "<nombre>" y el
+       método async responder(...) con la misma firma que ProveedorIA (app/ia/base.py).
     2. Agregar su clave y su modelo en config.py y .env.example.
     3. Sumar un "if" acá abajo y el nombre en PROVEEDORES_DISPONIBLES.
 """

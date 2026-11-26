@@ -135,3 +135,34 @@ def test_otro_error_no_reintenta(monkeypatch):
 
     assert enviar("5491112345678") is False
     assert len(intentos) == 1
+
+
+def test_si_meta_contesta_algo_que_no_es_json_sale_un_error_claro(monkeypatch):
+    """
+    Un proxy o una caída pueden contestar HTML en vez de JSON. Antes eso
+    reventaba con un ValueError suelto, que el procesador mostraba como
+    "error inesperado"; ahora sale el ErrorSubida de siempre.
+    """
+    class RespuestaHTML:
+        is_success = False
+        status_code = 502
+        text = "<html>Bad Gateway</html>"
+
+        def json(self):
+            raise ValueError("no es JSON")
+
+    class ClienteFalso:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            return RespuestaHTML()
+
+    monkeypatch.setattr(wc.httpx, "AsyncClient", lambda **kwargs: ClienteFalso())
+
+    with pytest.raises(wc.ErrorSubida) as error:
+        asyncio.run(wc.subir_media(config(), b"datos", "a.txt", "text/plain"))
+    assert "502" in str(error.value)

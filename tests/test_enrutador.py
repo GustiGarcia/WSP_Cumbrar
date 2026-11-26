@@ -4,7 +4,7 @@ import asyncio
 import pytest
 
 from app.config import Configuracion
-from app.enrutador import buscar_por_comando, elegir_skill
+from app.enrutador import buscar_por_comando, elegir_skill, es_comando_libre
 from app.ia.base import ErrorCuotaIA, RespuestaIA
 from app.skills import Skill
 
@@ -131,3 +131,14 @@ def test_un_comando_cambia_de_tema_aunque_haya_conversacion():
 def test_nuevo_borra_la_conversacion():
     e = elegir_con_activa("/nuevo", ProveedorQueElige(), activa="perfil")
     assert e.como == "nuevo" and e.skill is None and "empezamos de cero" in e.respuesta_directa
+
+
+def test_los_comandos_que_no_usan_la_ia_no_los_frena_el_tope():
+    # /ayuda, /nuevo y /uso tienen que seguir funcionando con el límite alcanzado.
+    for texto in ("/ayuda", "/help", "/nuevo", "/reset", "/uso", "/gasto", "  /UsO  "):
+        assert es_comando_libre(texto), texto
+
+
+def test_los_demas_mensajes_si_los_frena_el_tope():
+    for texto in ("/perfil YPF", "hola", "", "/loquesea"):
+        assert not es_comando_libre(texto), texto

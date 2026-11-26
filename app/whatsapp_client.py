@@ -14,6 +14,9 @@ from app.telefonos import variantes_para_envio
 log = logging.getLogger(__name__)
 
 TIMEOUT_SEGUNDOS = 15
+# Subir y bajar archivos tarda mucho más que mandar un texto.
+TIMEOUT_SUBIDA = 120
+TIMEOUT_DESCARGA = 120
 
 # WhatsApp acepta hasta 4096 caracteres por mensaje. Dejamos margen.
 LARGO_MAXIMO = 4000
@@ -167,16 +170,24 @@ async def subir_media(config: Configuracion, contenido: bytes, nombre: str, mime
     """
     url = f"https://graph.facebook.com/{config.graph_api_version}/{config.whatsapp_phone_number_id}/media"
     cabeceras = {"Authorization": f"Bearer {config.whatsapp_token}"}
-    async with httpx.AsyncClient(timeout=TIMEOUT_DESCARGA) as cliente:
+    async with httpx.AsyncClient(timeout=TIMEOUT_SUBIDA) as cliente:
         respuesta = await cliente.post(
             url, headers=cabeceras,
             data={"messaging_product": "whatsapp", "type": mime},
             files={"file": (nombre, contenido, mime)},
         )
-    if not respuesta.is_success or "id" not in respuesta.json():
-        error = _leer_error(respuesta)
-        raise ErrorSubida(f"No se pudo subir el archivo: HTTP {respuesta.status_code} {error.get('message')}")
-    return respuesta.json()["id"]
+
+    # Se lee el JSON una sola vez y con cuidado: si Meta contesta algo que no es
+    # JSON (un error del proxy, por ejemplo), tiene que salir un ErrorSubida y no
+    # un ValueError suelto, que el procesador mostraría como "error inesperado".
+    try:
+        datos = respuesta.json()
+    except ValueError:
+        datos = {}
+    if not respuesta.is_success or "id" not in datos:
+        detalle = datos.get("error", {}).get("message") or resumir(respuesta.text, 200)
+        raise ErrorSubida(f"No se pudo subir el archivo: HTTP {respuesta.status_code} {detalle}")
+    return datos["id"]
 
 
 async def enviar_documento(
@@ -200,10 +211,7 @@ async def enviar_documento(
     return destino_ok is not None
 
 
-# ---------- Descarga de archivos (audios) ----------
-
-TIMEOUT_DESCARGA = 120  # segundos: un audio largo puede tardar en bajar
-
+# ---------- Descarga de archivos (audios, PDF, fotos) ----------
 
 class ErrorDescarga(Exception):
     """No se pudo descargar un archivo de Meta (o es más grande de lo permitido)."""
@@ -243,5 +251,5 @@ async def descargar_media(config: Configuracion, media_id: str, tamanio_maximo: 
         if len(archivo.content) > tamanio_maximo:
             raise ErrorDescarga(f"Archivo de {len(archivo.content)} bytes (máximo {tamanio_maximo})", muy_grande=True)
 
-    log.info("Audio descargado: %.1f MB (%s)", len(archivo.content) / 1_000_000, info.get("mime_type", "?"))
+    log.info("Archivo descargado: %.1f MB (%s)", len(archivo.content) / 1_000_000, info.get("mime_type", "?"))
     return archivo.content, info.get("mime_type", "")

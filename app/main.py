@@ -54,13 +54,21 @@ async def ciclo_de_vida(app: FastAPI):
             config.proveedor_ia, modelo_configurado(config),
             "sí" if config.ia_busqueda_web else "no",
         )
-        # Si falta la carpeta o la skill por defecto, falla al arrancar con un mensaje claro.
+        # Si falta la carpeta o alguna skill configurada, falla al arrancar con un
+        # mensaje claro. Mejor eso que enterarse al mandar el primer audio.
         skills = cargar_skills(config.carpeta_skills)
-        if config.skill_por_defecto not in skills:
-            raise ValueError(
-                f"SKILL_POR_DEFECTO='{config.skill_por_defecto}' no existe en {config.carpeta_skills}/. "
-                f"Skills: {', '.join(skills)}"
-            )
+        configuradas = {
+            "SKILL_POR_DEFECTO": config.skill_por_defecto,
+            "SKILL_AUDIO": config.skill_audio,
+            "SKILL_DOCUMENTO": config.skill_documento,
+            "SKILL_IMAGEN": config.skill_imagen,
+        }
+        for variable, nombre in configuradas.items():
+            if nombre not in skills:
+                raise ValueError(
+                    f"{variable}='{nombre}' no existe en {config.carpeta_skills}/. "
+                    f"Skills: {', '.join(skills)}"
+                )
         log.info(
             "Skills: %s | por defecto: %s | elección automática: %s",
             ", ".join(f"{s.comando}" for s in skills.values()), config.skill_por_defecto,
@@ -148,8 +156,10 @@ async def recibir_webhook(
 
         if mensaje.tipo == "audio":
             contenido = f"[audio {mensaje.mime or ''}]".replace(" ]", "]")
-        elif mensaje.tipo == "documento":
-            contenido = f"[documento {mensaje.nombre_archivo or mensaje.mime}] {resumir(mensaje.texto)}".strip()
+        elif mensaje.tipo in ("documento", "imagen"):
+            # La leyenda del archivo es el pedido, así que también va al log.
+            que = mensaje.nombre_archivo or mensaje.mime or "sin nombre"
+            contenido = f"[{mensaje.tipo} {que}] {resumir(mensaje.texto)}".strip()
         else:
             contenido = resumir(mensaje.texto)
         log.info("RECIBIDO <- %s (%s) | %s", mensaje.numero, mensaje.nombre or "sin nombre", contenido)

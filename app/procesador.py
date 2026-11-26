@@ -25,7 +25,7 @@ from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
 from app.respuestas import Consumo, Respuesta
 from app.memoria import MemoriaConversaciones, MemoriaEnDisco
-from app.enrutador import elegir_skill
+from app.enrutador import elegir_skill, es_comando_libre
 from app.imagenes import responder_imagen
 from app.pdf import responder_pdf
 from app.skills import cargar_skills
@@ -125,6 +125,13 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
                                proveedor=None) -> Respuesta:
     """Elige la skill, le pasa la consulta (y la conversación anterior) a la IA y formatea la respuesta."""
     proveedor = proveedor or obtener_proveedor(config)
+
+    # El tope se mira ANTES de elegir la skill, porque la elección automática ya
+    # es una consulta a la IA: si no, quien llegó al límite seguiría gastando.
+    # /ayuda, /nuevo y /uso no consultan a la IA y siguen funcionando igual.
+    if not es_comando_libre(texto) and paso_el_tope(config, numero):
+        return Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
+
     skills = cargar_skills(config.carpeta_skills)  # se leen en cada consulta: cambios sin reiniciar
     memoria = memoria_de(config)
     conversacion = memoria.obtener(numero)
@@ -138,11 +145,6 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
     if eleccion.respuesta_directa:
         log.info("Respuesta directa (%s), sin IA", eleccion.como)
         return Respuesta(eleccion.respuesta_directa)
-
-    # El tope se mira acá y no antes, para que /ayuda, /nuevo y /uso sigan
-    # funcionando cuando alguien llegó al límite.
-    if paso_el_tope(config, numero):
-        return Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
 
     skill = eleccion.skill
     # Solo se usa el historial si seguimos la misma conversación. Un comando es un tema nuevo.

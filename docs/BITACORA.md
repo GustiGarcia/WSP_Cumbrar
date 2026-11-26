@@ -384,6 +384,44 @@ autenticación en dos pasos, que se desactivó el 20/11 para resolver el problem
 - 284 tests. **Falta probarlo por WhatsApp:** empezar una conversación, reiniciar el contenedor y
   seguir el hilo (pruebas 2.4 y 2.5 de COMANDOS.md).
 
+### 26/11/2026: Repaso de todo el código
+
+Lectura crítica de los 20 módulos (unas 3.700 líneas) antes de que lo vea un profesor.
+**Dos cosas con efecto real:**
+
+1. **El tope diario se miraba tarde.** Elegir la skill automáticamente ya es una consulta a la IA, y
+   el tope se revisaba *después*: quien había llegado al límite seguía gastando una consulta por
+   cada mensaje. Ahora se mira antes, y `/ayuda`, `/nuevo` y `/uso` quedan exentos
+   (`es_comando_libre` en `app/enrutador.py`).
+2. **`subir_media` podía romper feo.** Si Meta contestaba algo que no es JSON (un proxy, un 502),
+   `respuesta.json()` largaba un `ValueError` suelto y el usuario veía "error inesperado" en vez del
+   aviso de siempre. Ahora se lee el JSON una sola vez y con cuidado.
+
+**Arreglos menores:**
+
+- La transcripción simple (el respaldo, cuando falla el modelo con hablantes) no trae la duración
+  del audio, así que esos minutos **no se suman al costo** del día. No se puede sacar de otro lado
+  sin agregar una librería, así que ahora al menos queda un aviso en el log y escrito en el código.
+- El arranque validaba solo `SKILL_POR_DEFECTO`. Ahora valida también `SKILL_AUDIO`,
+  `SKILL_DOCUMENTO` y `SKILL_IMAGEN`: mejor fallar al arrancar que al mandar el primer audio.
+- El log de los mensajes entrantes no distinguía las imágenes (salía solo la leyenda, sin decir que
+  venía una foto).
+- `descargar_media` decía "Audio descargado" para cualquier archivo, también para PDF y fotos.
+- `logs.py` silenciaba un logger llamado "httpx2", que no existe. Van `httpcore` y `openai`.
+- `TIMEOUT_DESCARGA` se usaba 70 líneas antes de definirse; subido con las demás constantes.
+- El docstring de `fabrica.py` describía la firma vieja de `responder`.
+
+**Mirado y dejado como está, a propósito:**
+
+- `formatos_que_funcionaron` (el formato de número que aceptó Meta) es un diccionario global que
+  nunca se limpia. Con 9 personas no crece; ponerle un tope sería complejidad sin motivo.
+- `obtener_proveedor` guarda un solo proveedor global y no se entera si cambia la configuración.
+  En producción la configuración no cambia sin reiniciar, y en los tests se reemplaza la función.
+- Si alguien sigue una conversación de la skill de reuniones, las tareas se vuelven a sacar del
+  último mensaje suelto. Es raro que pase y el costo es una consulta corta.
+
+288 tests.
+
 ---
 
 ## 3. Decisiones tomadas (y por qué)

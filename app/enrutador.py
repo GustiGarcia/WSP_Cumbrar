@@ -35,6 +35,16 @@ class Eleccion:
     respuesta_directa: str | None = None
 
 
+def es_comando_libre(texto: str) -> bool:
+    """
+    True para los comandos que no consultan a la IA (/ayuda, /nuevo, /uso).
+    El tope diario no los bloquea: quien llegó al límite igual tiene que poder
+    pedir ayuda y ver su consumo.
+    """
+    comando = texto.strip().split(maxsplit=1)[0].lower() if texto.strip() else ""
+    return comando in COMANDOS_AYUDA | COMANDOS_NUEVO | COMANDOS_USO
+
+
 def texto_ayuda(skills: dict[str, Skill]) -> str:
     lineas = ["*Comandos disponibles:*"]
     for skill in skills.values():

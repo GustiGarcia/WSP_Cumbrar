@@ -15,7 +15,8 @@ def configurar_logs(nivel: str = "INFO") -> None:
     # httpx loguea cada pedido HTTP (incluida la URL). Lo bajamos a WARNING
     # para que la consola muestre solo nuestros mensajes.
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpx2").setLevel(logging.WARNING)  # el que usa la librería de OpenAI
+    logging.getLogger("httpcore").setLevel(logging.WARNING)  # la capa de abajo de httpx
+    logging.getLogger("openai").setLevel(logging.WARNING)    # el SDK de OpenAI
     # La librería de Gemini escribe avisos internos ("AFC is enabled...") en cada consulta.
     logging.getLogger("google_genai").setLevel(logging.WARNING)
 

@@ -451,3 +451,20 @@ def test_una_imagen_pasa_por_el_contador_y_llega_al_proveedor(config_ia, enviado
     # Y el consumo quedó anotado como imagen
     resumen = procesador.obtener_registro(config_ia.archivo_uso).resumen_del_dia("5491112345678")
     assert (resumen.consultas, resumen.tokens_entrada) == (1, 400)
+
+
+def test_con_el_tope_alcanzado_no_se_gasta_ni_en_elegir_la_skill(config_dos_skills, enviados, monkeypatch):
+    """
+    Elegir la skill automáticamente ya es una consulta a la IA. Si el tope se
+    mirara después, quien llegó al límite seguiría gastando en cada mensaje.
+    """
+    falso = ProveedorQueCuenta()
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: falso)
+    config = config_dos_skills.model_copy(update={"limite_consultas_dia": 1, "skills_automatico": True})
+
+    enviar("una consulta", config)      # esta gasta: elegir la skill + responder
+    gastado = falso.llamadas
+    enviar("otra consulta", config)     # esta ya no tiene que llegar a la IA
+
+    assert falso.llamadas == gastado
+    assert "límite de 1 consultas por día" in enviados[-1][1]
