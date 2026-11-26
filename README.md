@@ -25,6 +25,7 @@ bitácora.
 Registro de trabajo, decisiones, costos y tareas pendientes: [docs/BITACORA.md](docs/BITACORA.md).
 Decisiones pendientes (IA, número, pagos, alojamiento) con opciones y costos: [docs/DECISIONES.md](docs/DECISIONES.md).
 Comandos para levantar, reconstruir y probar, y el plan de pruebas a mano: [docs/COMANDOS.md](docs/COMANDOS.md).
+**Guía para las personas que usan el bot** (comandos, archivos, límites y privacidad): [docs/GUIA-DEL-BOT.md](docs/GUIA-DEL-BOT.md).
 
 ---
 
@@ -86,6 +87,7 @@ scripts/
 tests/               tests con pytest
 docs/BITACORA.md     registro de trabajo, decisiones y pendientes
 docs/COMANDOS.md     comandos (Docker, ngrok, tests) y pruebas a mano por WhatsApp
+docs/GUIA-DEL-BOT.md guía para quien USA el bot por WhatsApp (sin tecnicismos)
 docs/DECISIONES.md   decisiones abiertas, con opciones y costos
 Dockerfile           receta de la imagen de Docker
 docker-compose.yml   cómo levantar el bot (y el túnel ngrok opcional) con Docker
