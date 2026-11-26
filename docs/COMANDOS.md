@@ -3,6 +3,7 @@
 Todo lo que hace falta para levantar el bot, reconstruirlo y probarlo.
 Los comandos son de **PowerShell en Windows**, desde la carpeta del proyecto.
 
+> Para armarlo **desde cero** en una máquina nueva: [LEVANTAR-DESDE-CERO.md](LEVANTAR-DESDE-CERO.md).
 > Los comandos que se le mandan **al bot por WhatsApp** (`/ayuda`, `/perfil`, `/uso`…) están en
 > [GUIA-DEL-BOT.md](GUIA-DEL-BOT.md), que es la guía para quien lo usa.
 
