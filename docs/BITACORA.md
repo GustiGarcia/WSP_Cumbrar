@@ -572,13 +572,14 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
       búsqueda donde la interfaz lo permita).
 
 ### Para la defensa
-- [ ] Terminar la comparación n8n vs. código (punto de partida abajo).
-- [ ] Practicar la explicación del flujo: webhook → 200 → segundo plano → filtro → IA → envío.
-- [ ] Mostrar los tests en vivo (`pytest -v`) y los logs de una consulta real.
-- [ ] Preparar el guion de la demo: un mensaje de texto, un audio de reunión, un PDF y una foto.
-- [ ] Elegir qué errores contar. Los mejores: el formato del número argentino (131030), el `.ics` que
-      WhatsApp abre como texto, y el del contador de tokens, donde **los tests pasaban y la función
-      estaba rota** porque probaban la pieza y no el camino.
+
+Todo escrito en **[DEFENSA.md](DEFENSA.md)**: guion de la demo minuto a minuto con plan B, los tres
+lugares del código para mostrar, la comparación con n8n terminada, los errores que conviene contar y
+las preguntas probables con su respuesta. Lo que queda es practicarlo.
+
+- [ ] Practicar la demo completa, cronometrada, al menos una vez.
+- [ ] Sacar las capturas de cada paso, por si se cae la conexión.
+- [ ] Guardar la salida de `pytest -v` y tener un acta de ejemplo a mano.
 
 | | n8n | Código propio |
 |---|---|---|

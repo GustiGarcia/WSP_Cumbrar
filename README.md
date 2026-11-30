@@ -27,6 +27,7 @@ Decisiones pendientes (IA, número, pagos, alojamiento) con opciones y costos: [
 Levantarlo desde cero, paso a paso: [docs/LEVANTAR-DESDE-CERO.md](docs/LEVANTAR-DESDE-CERO.md).
 Comandos del día a día (reconstruir, logs, tests) y el plan de pruebas: [docs/COMANDOS.md](docs/COMANDOS.md).
 **Guía para las personas que usan el bot** (comandos, archivos, límites y privacidad): [docs/GUIA-DEL-BOT.md](docs/GUIA-DEL-BOT.md).
+Preparación de la defensa (guion de la demo, qué mostrar, preguntas probables): [docs/DEFENSA.md](docs/DEFENSA.md).
 
 ---
 
@@ -91,6 +92,7 @@ docs/BITACORA.md     registro de trabajo, decisiones y pendientes
 docs/LEVANTAR-DESDE-CERO.md  de una PC sin nada al bot contestando, con los errores comunes
 docs/COMANDOS.md     comandos del día a día (Docker, ngrok, tests) y pruebas por WhatsApp
 docs/GUIA-DEL-BOT.md guía para quien USA el bot por WhatsApp (sin tecnicismos)
+docs/DEFENSA.md      guion de la demo, qué código mostrar y preguntas probables
 docs/DECISIONES.md   decisiones abiertas, con opciones y costos
 Dockerfile           receta de la imagen de Docker
 docker-compose.yml   cómo levantar el bot (y el túnel ngrok opcional) con Docker
