@@ -44,9 +44,10 @@ def pdf_minimo(paginas: list[str]) -> bytes:
     return salida.getvalue()
 
 
-def pdf_escaneado() -> bytes:
-    """Un PDF de una página sin nada de texto: es lo que da un escaneo."""
-    return pdf_minimo([""]).replace(b"BT /F1 12 Tf 50 700 Td () Tj ET", b"")
+def pdf_escaneado(paginas: int = 1) -> bytes:
+    """Un PDF sin nada de texto adentro: es lo que da un escaneo (son imágenes)."""
+    datos = pdf_minimo([""] * paginas)
+    return datos.replace(b"BT /F1 12 Tf 50 700 Td () Tj ET", b"")
 
 
 # ---------- Parseo del webhook ----------
@@ -129,11 +130,16 @@ def mensaje_documento(texto="", nombre="contrato.pdf"):
 class ProveedorFalso:
     nombre = "falso"
 
-    def __init__(self):
+    def __init__(self, error=None):
         self.recibido = None
+        self.imagenes = []
+        self.error = error
 
     async def responder(self, pregunta, instrucciones, busqueda_web=True, historial=None, imagenes=None):
+        if self.error:
+            raise self.error
         self.recibido = (pregunta, instrucciones, busqueda_web)
+        self.imagenes = imagenes or []
         return RespuestaIA(texto="*Qué es:* un contrato (pág. 1)")
 
 
@@ -186,13 +192,46 @@ def test_el_consumo_queda_marcado_como_documento(flujo):
     assert r.consumo.tipo == "documento" and r.consumo.skill == "documento"
 
 
-def test_un_pdf_escaneado_avisa_en_vez_de_inventar(flujo):
+def test_un_pdf_escaneado_se_lee_mirando_las_paginas(flujo):
+    # No tiene texto adentro, así que cada página se convierte en imagen.
     _, proveedor, _, caja = flujo
     caja["contenido"] = pdf_escaneado()
 
-    r = responder(flujo)
+    r = responder(flujo, mensaje_documento("¿cuánto hay que pagar?"))
+
+    pregunta, _, _ = proveedor.recibido
+    assert "Documento escaneado" in pregunta and "imagen 1 = página 1" in pregunta
+    assert len(proveedor.imagenes) == 1 and proveedor.imagenes[0].mime == "image/jpeg"
+    assert pdf.AVISO_ESCANEADO in r.texto              # avisa que lo leyó como imágenes
+    assert r.consumo.tipo == "documento"
+
+
+def test_de_un_escaneado_largo_se_mandan_solo_las_primeras_paginas(flujo, monkeypatch):
+    monkeypatch.setattr(pdf, "PAGINAS_MAXIMAS_ESCANEADO", 2)
+    _, proveedor, _, caja = flujo
+    caja["contenido"] = pdf_escaneado(paginas=5)
+
+    responder(flujo)
+    assert len(proveedor.imagenes) == 2
+    assert "solo se mandan las primeras 2" in proveedor.recibido[0]
+
+
+def test_si_el_modelo_no_ve_imagenes_se_avisa_del_escaneado(flujo):
+    _, _, avisar, caja = flujo
+    caja["contenido"] = pdf_escaneado()
+    sin_vision = ProveedorFalso(error=RuntimeError("400: model does not support image inputs"))
+
+    r = asyncio.run(pdf.responder_pdf(mensaje_documento(), config(), lambda: sin_vision, avisar))
     assert r.texto == pdf.MENSAJE_ESCANEADO
-    assert proveedor.recibido is None                  # no se gastó una consulta a la IA
+
+
+def test_con_la_opcion_apagada_un_escaneado_no_gasta_consultas(flujo):
+    _, proveedor, _, caja = flujo
+    caja["contenido"] = pdf_escaneado()
+
+    r = responder(flujo, pdf_escaneado_vision=False)
+    assert r.texto == pdf.MENSAJE_ESCANEADO
+    assert proveedor.recibido is None                  # no se consultó a la IA
 
 
 def test_un_pdf_roto_avisa_que_no_se_pudo_abrir(flujo):

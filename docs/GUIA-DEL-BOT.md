@@ -138,7 +138,7 @@ Sin leyenda, describe la foto y transcribe el texto que se lea.
 | **Revisá siempre los datos** | Es una IA: puede equivocarse. En las consultas con fuentes, abrí los links. En las actas y en las fotos, chequeá nombres, montos y fechas |
 | **Los números de una foto** | Si un monto o un CUIT no están nítidos, el bot avisa en vez de arriesgar. Si no avisó pero la foto estaba borrosa, verificalo igual |
 | **Audios** | Hasta 25 MB (alcanza para una reunión de alrededor de una hora) |
-| **PDF** | Hasta 20 MB. Un PDF **escaneado** (que son fotos de páginas) no se puede leer: mandá el original |
+| **PDF** | Hasta 20 MB. Si está **escaneado** (son fotos de páginas) igual lo lee, mirando las páginas: en ese caso te avisa y conviene revisar los números |
 | **Fotos** | Hasta 5 MB, en JPG, PNG o WebP |
 | **Tarda** | Un texto, unos segundos. Un audio largo, unos minutos: el bot avisa que lo recibió y después manda el resumen |
 | **Si no contesta** | Puede que tu número no esté en la lista de autorizados, o que se haya llegado al tope de consultas del día. Probá con `/uso` |

@@ -78,6 +78,8 @@ class Configuracion(BaseSettings):
 
     # --- Documentos PDF e imágenes (ver app/pdf.py y app/imagenes.py) ---
     skill_documento: str = "documento"                        # skill que lee los PDF
+    # true: un PDF escaneado (sin texto) se lee mirando sus páginas como imágenes
+    pdf_escaneado_vision: bool = True
     skill_imagen: str = "imagen"                              # skill que mira las fotos
     # Cómo mandar la transcripción completa: docx = acta en Word (resumen + transcripción, editable),
     # txt = archivo de texto, mensaje = pegada debajo del resumen, no = solo el resumen. ("archivo" = txt)

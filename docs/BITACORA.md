@@ -455,6 +455,24 @@ mandar un mail son un tipo nuevo de `AccionPendiente` y su ejecución.
 312 tests. **Falta probarlo por WhatsApp** (pruebas 2.6 a 2.12 de COMANDOS.md) y ver el acta con el
 logo en el teléfono.
 
+### 30/11/2026: PDF escaneados, leídos con visión
+
+- Un PDF hecho de fotos de páginas no tiene texto adentro. Antes el bot avisaba y no hacía nada más;
+  ahora convierte cada página en imagen (`pypdfium2`, que no necesita nada instalado en el sistema,
+  a diferencia de `pdf2image`, que pide poppler) y usa el modelo de visión que ya teníamos.
+- Topes: **5 páginas** y unos 144 puntos por pulgada en JPEG. Cada página cuesta como una foto, así
+  que el tope es de costo, no técnico. Si el documento tiene más, se le avisa al modelo y la
+  respuesta lo aclara.
+- La respuesta **siempre** termina con el aviso de que se leyó mirando imágenes: es menos confiable
+  que leer texto y quien recibe el dato tiene que saberlo.
+- Si el modelo no acepta imágenes, se vuelve al mensaje de antes. No se inventa nada.
+- **Prueba real:** un remito simulado de 1 página (texto dibujado como imagen, sin texto adentro).
+  Sacó bien el número de remito, la fecha, las tres líneas con pedido/enviado/faltante, el reemplazo
+  y los 22 bultos; además notó que el espacio de la firma estaba vacío. Ejemplo en
+  `docs/ejemplos/remito_escaneado.pdf`. 315 tests.
+- **De paso:** esto es media solución de la skill de planillas de Blow Max. Lo que falta ahí no es
+  leer la imagen, es el contrato de datos, la confirmación (ya hecha hoy) y escribir en el Sheet.
+
 ---
 
 ## 3. Decisiones tomadas (y por qué)
@@ -586,5 +604,4 @@ Lo hecho está en el registro de trabajo (sección 2). Lo que queda:
 | Media | **Google Calendar con cuenta de servicio** | Que el evento se cree solo, sin tocar el link. Necesita decidir de quién es el calendario |
 | Media | **Lista de autorizados en Google Sheets** | Para que la consultora dé altas y bajas sin tocar un archivo |
 | Baja | **Reintento de envío a Meta** | Si falla el envío de un mensaje, hoy se pierde |
-| Baja | **PDF escaneados (OCR o visión)** | Hoy se avisa que no tienen texto. Ya hay visión: se podrían pasar las páginas como imágenes |
 | Baja | **Respaldo del registro de uso** | Es un archivo SQLite en la PC; si se pierde, se pierde el historial de consumo |

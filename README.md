@@ -459,11 +459,40 @@ Si se paga fuera de término, se aplica una mora del 2% mensual (pág. 3).
 | Qué acepta | PDF, por tipo (`application/pdf`) o por la extensión del nombre |
 | Tamaño máximo | 20 MB |
 | Largo máximo | 60.000 caracteres (unos 15.000 tokens). Si el PDF es más largo se lee el principio, se le avisa a la IA y el mensaje lo aclara |
-| **PDF escaneado** | Un PDF hecho de imágenes **no tiene texto**: pypdf no devuelve nada. El bot lo dice con claridad y **no consulta a la IA** en vez de responder cualquier cosa. Leerlo necesitaría OCR o un modelo con visión |
+| **PDF escaneado** | Un PDF hecho de imágenes no tiene texto que sacar. Con `PDF_ESCANEADO_VISION=true` (por defecto), cada página se convierte en imagen y se la mira con el modelo de visión. La respuesta avisa que se leyó así. Si el modelo no acepta imágenes, se dice con claridad en vez de inventar |
 | PDF con contraseña o dañado | Avisa que no pudo abrirlo y sugiere mandarlo sin contraseña |
 | Privacidad | El PDF **no se guarda**: se procesa en memoria y se descarta. Igual pasa por la IA, así que conviene acordarlo con la consultora antes de mandar documentos de clientes |
 | Memoria | El documento queda en la conversación: se puede seguir preguntando sobre él sin volver a mandarlo |
 | Tope diario | Se mira **antes de descargar** el archivo |
+
+### PDF escaneados
+
+Un PDF hecho de fotos de páginas no tiene texto adentro: `pypdf` no devuelve nada. Antes el bot
+avisaba y no hacía nada más; ahora convierte cada página en una imagen (`pypdfium2`) y se las manda
+al modelo de visión, que es la misma capacidad que usa para las fotos.
+
+Prueba real con [docs/ejemplos/remito_escaneado.pdf](docs/ejemplos/remito_escaneado.pdf), un remito
+simulado, preguntando *"cuántos bultos y qué faltó?"*:
+
+```
+📄 _remito_escaneado.pdf (1 página)_
+
+El remito indica *22 bultos* en total. (pág. 1)
+
+Figuran como faltantes *12 lavandinas de 1 L* y *6 jabones en polvo de 3 kg*.
+El detergente se entregó completo. (pág. 1)
+
+📷 _El PDF no tiene texto: lo leí mirando las páginas como imágenes.
+Revisá los números y los nombres antes de darlos por ciertos._
+```
+
+| Detalle | |
+|---|---|
+| Cuántas páginas | Las primeras **5** (`PAGINAS_MAXIMAS_ESCANEADO`). Cada página cuesta como una foto, y la respuesta avisa si el documento tenía más |
+| Calidad | Se renderiza a unos 144 puntos por pulgada y se manda en JPEG: alcanza para leer y no infla el costo |
+| El aviso | **Siempre** se agrega al final: leer de una imagen es menos confiable que leer texto, y quien lo recibe tiene que saberlo |
+| Si el modelo no ve imágenes | Se avisa que el PDF está escaneado, como antes. No se inventa nada |
+| Para apagarlo | `PDF_ESCANEADO_VISION=false` |
 
 ### Imágenes
 

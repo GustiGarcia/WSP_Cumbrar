@@ -193,7 +193,7 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 5.6 | El PDF `docs/ejemplos/contrato_ejemplo.pdf`, con la leyenda *cuánto hay que pagar y cuándo?* | El aviso de "Recibí el documento", y después la respuesta con el monto y **la página citada** (pág. 3) |
 | 5.7 | El mismo PDF **sin leyenda** | Un resumen: qué es, puntos principales, fechas y montos, a tener en cuenta |
 | 5.8 | Después de eso, preguntar `y si quiero cortarlo antes?` | Contesta sobre el mismo documento, sin tener que mandarlo de nuevo (memoria) |
-| 5.9 | Un PDF **escaneado** (una foto pasada a PDF) | Avisa que no tiene texto y que mande el original. En el log: `PDF sin texto` |
+| 5.9 | El PDF `docs/ejemplos/remito_escaneado.pdf` (es un escaneo: no tiene texto), preguntando *cuántos bultos y qué faltó?* | Lo lee igual, mirando las páginas, y **avisa al final** que lo leyó como imágenes. En el log: `PDF sin texto` y después `PDF escaneado leído con visión` |
 | 5.10 | Un archivo `.zip` o `.xlsx` | No contesta nada. En el log: `Mensaje de tipo 'document' ... ignorado` |
 
 ### Imágenes
