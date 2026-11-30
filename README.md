@@ -60,6 +60,7 @@ app/
   skills.py          lee las skills (.md con encabezado)
   enrutador.py       elige la skill: comando, conversación en curso o elección de la IA
   memoria.py         memoria de conversación por persona (en RAM o en SQLite)
+  confirmacion.py    acciones que esperan un "sí" antes de ejecutarse
   audio.py           audios: descarga, transcripción, resumen, acta y tareas
   hablantes.py       "Hablante A" -> el nombre real, deducido de lo que se dice
   tareas.py          tareas de la reunión: JSON de la IA, links al calendario y .ics
@@ -82,7 +83,7 @@ skills/              una skill por archivo .md (perfil, reunión, competencia, c
 data/
   autorizados.example.txt  modelo de la lista (la real, autorizados.txt, no se sube a git)
 registro/            base SQLite con el uso (no se sube a git; se crea sola)
-plantillas/          opcional: acta.docx con el logo, para que las actas salgan con él
+plantillas/          acta.docx con el logo de DuE (se arma con scripts/armar_plantilla_acta.py)
 scripts/
   probar_firma.py    comprueba la verificación de firma sin esperar un mensaje real
 tests/               tests con pytest
@@ -350,6 +351,45 @@ guarda texto.) Por eso la memoria en disco **borra sola lo vencido** en cada con
 tiene las conversaciones de los últimos 30 minutos, no un historial. Si la consultora prefiere que
 nada se escriba, `MEMORIA_EN_DISCO=false` y vuelve a ser como antes.
 
+### Confirmar antes de actuar
+
+**El bot no manda, no agenda y no escribe en ningún lado por su cuenta.** Prepara la acción, muestra
+lo que va a hacer y espera un "sí" (`app/confirmacion.py`).
+
+El primer uso es reenviarle algo a otra persona de la consultora:
+
+```
+Vos:  /mandar Laura
+Bot:  📨 Le voy a mandar esto a *Laura Perez*:
+
+      [tu última respuesta]
+
+      ¿Lo mando? Contestá *sí* o *no*.
+Vos:  dale
+Bot:  ✅ Listo, se lo mandé a *Laura Perez*.
+```
+
+A Laura le llega con el encabezado *"📨 De parte de Gus"*, así sabe de dónde salió.
+
+| Detalle | |
+|---|---|
+| Qué cuenta como "sí" | `sí`, `dale`, `ok`, `confirmo`, `mandalo`, `de una`… (ver `CONFIRMACIONES`) |
+| Qué cuenta como "no" | `no`, `cancelá`, `mejor no`, `olvidalo`, `todavía no`… |
+| Cualquier otra cosa | **Se cancela la acción** y el mensaje sigue su camino normal. Ante la duda, no se actúa |
+| Mensajes largos | No se leen como respuesta: *"no sé si mandarlo"* empieza con "no" pero es otro mensaje, no una negación |
+| Si no se contesta | La acción se vence sola a los `MINUTOS_CONFIRMACION` (10) |
+| A quién se le puede mandar | Solo a gente de `data/autorizados.txt`, buscada **por nombre** (lo que está después del `#`) |
+| Si hay dos "Laura" | Se piden las dos y se pide que se aclare: el bot no elige por su cuenta |
+
+**Por qué las acciones pendientes viven en RAM** (a diferencia de la memoria de conversación): si el
+bot se reinicia, se pierden, y eso es lo correcto. Es preferible que alguien tenga que volver a pedir
+algo a que el bot ejecute, media hora después y tras un reinicio, algo que la persona ya dio por
+cancelado.
+
+Este mecanismo es la base de todo lo que escriba hacia afuera: agendar en Google Calendar, registrar
+planillas en un Sheet o mandar un mail van a usar el mismo camino, agregando un tipo de
+`AccionPendiente` y su ejecución.
+
 ### Audios de reuniones
 
 Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, OGG, WAV…) con una reunión grabada:
@@ -386,8 +426,10 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 | `mensaje` | La transcripción pegada debajo del resumen (en varios mensajes si es larga) |
 | `no` | Solo el resumen |
 
-El acta se arma con `python-docx` (`app/documentos.py`). Si existe `plantillas/acta.docx` (por ejemplo con el logo
-de la consultora en el encabezado), el acta se arma sobre esa plantilla. El archivo se sube a Meta
+El acta se arma con `python-docx` (`app/documentos.py`) **sobre `plantillas/acta.docx`**, que lleva el
+logo de DuE en el encabezado y el pie de la consultora. Esa plantilla se genera con
+`scripts/armar_plantilla_acta.py` a partir de `plantillas/DUE_G.jpg` (el script recorta el margen del
+logo y le pasa el fondo gris a blanco). Si se borra la plantilla, las actas salen igual, sin el logo. El archivo se sube a Meta
 (`POST /{phone_number_id}/media`) y se manda como documento (`enviar_documento` en `app/whatsapp_client.py`). Se guarda en UTF-8 con marca, para que los acentos se vean bien en el Bloc de notas.
 
 ### Documentos PDF

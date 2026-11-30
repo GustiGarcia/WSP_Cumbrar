@@ -422,6 +422,39 @@ Lectura crítica de los 20 módulos (unas 3.700 líneas) antes de que lo vea un 
 
 288 tests.
 
+### 30/11/2026: Confirmar antes de actuar, y el acta con el logo
+
+**Plantilla con el logo.** `plantillas/acta.docx` se genera con `scripts/armar_plantilla_acta.py` a
+partir del logo que pasó Gustavo. El script recorta el margen (el original era 779x499 y casi todo
+fondo) y pasa el gris a blanco, para que en el encabezado no quede un recuadro gris. El cuerpo de la
+plantilla va vacío a propósito: si tuviera texto, cada acta empezaría con ese texto. Hubo que montar
+`./plantillas` en docker-compose: si no, dentro del contenedor la plantilla no existe y las actas
+salen sin logo, sin que nada falle.
+
+**Confirmar antes de actuar** (`app/confirmacion.py`). El bot prepara la acción, muestra qué va a
+hacer y espera un "sí". Decisiones:
+
+- **Ante la duda no se actúa:** cualquier respuesta que no sea claramente un sí o un no **cancela**
+  lo pendiente. Y los mensajes de más de tres palabras no se leen como respuesta, porque
+  "no sé si mandarlo" empieza con "no" y no es una negación.
+- Las acciones pendientes viven **en RAM**, al revés que la memoria de conversación: si el bot se
+  reinicia se pierden, y está bien que así sea. Ejecutar media hora después algo que la persona ya
+  dio por cancelado es peor que pedírselo de nuevo.
+- Se vencen solas a los 10 minutos (`MINUTOS_CONFIRMACION`).
+- Una sola acción pendiente por persona.
+
+**El primer uso real: `/mandar <nombre>`.** Un mecanismo de confirmación sin nada que confirmar no se
+puede probar ni mostrar, así que se enganchó a una acción que hoy se puede hacer sin Google:
+reenviarle a otra persona de la consultora la última respuesta del bot. Para eso, la lista de
+autorizados ahora guarda también el **nombre** (lo que está después del `#`), y se puede buscar por
+nombre sin acentos ni mayúsculas. Si hay dos "Laura", el bot pide que se aclare en vez de elegir.
+
+Este mecanismo es la base de lo que viene: agendar en Calendar, registrar planillas en un Sheet o
+mandar un mail son un tipo nuevo de `AccionPendiente` y su ejecución.
+
+312 tests. **Falta probarlo por WhatsApp** (pruebas 2.6 a 2.12 de COMANDOS.md) y ver el acta con el
+logo en el teléfono.
+
 ---
 
 ## 3. Decisiones tomadas (y por qué)
@@ -512,8 +545,6 @@ Supuesto: 9 personas, unas 2.000 consultas por mes. Los precios son de fuentes s
 - [ ] Acordar que los **documentos y fotos pasan por la IA**: hace falta saber si pueden mandar
       material de clientes.
 - [ ] Pedir los archivos de las **6 skills propias de DuE** (auditorías, inteligencia competitiva).
-- [ ] Pedir un `.docx` con el logo para `plantillas/acta.docx`, y que las actas salgan con la
-      identidad de la consultora.
 - [ ] Revisar con ellos la skill de perfil de empresa: ¿faltan o sobran campos?
 
 ### Si en algún momento se vuelve a Gemini

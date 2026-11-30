@@ -21,6 +21,8 @@ Todos los números se guardan "normalizados" (ver app/telefonos.py), así
 """
 import logging
 import os
+import unicodedata
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.telefonos import normalizar, solo_digitos
@@ -28,39 +30,51 @@ from app.telefonos import normalizar, solo_digitos
 log = logging.getLogger(__name__)
 
 
+@dataclass
+class Autorizado:
+    """Una persona de la lista."""
+    normalizado: str     # forma única del número, para comparar (ver app/telefonos.py)
+    escrito: str         # el número como está en el archivo (solo dígitos), que es el formato que acepta Meta
+    nombre: str = ""     # lo que viene después del "#" en la línea
+
+
 class FuenteAutorizados(Protocol):
     """Cualquier fuente de números autorizados tiene que tener este método."""
 
-    def obtener_numeros(self) -> dict[str, str]:
+    def obtener_numeros(self) -> dict[str, Autorizado]:
         """
-        Devuelve los números autorizados como diccionario:
-            número normalizado  ->  número tal como está escrito (solo dígitos)
-        El normalizado sirve para comparar; el escrito, para enviar en el
-        formato que acepta Meta (ver formato_envio).
+        Devuelve los autorizados como diccionario: número normalizado -> Autorizado.
+        El normalizado sirve para comparar; el escrito, para enviar en el formato
+        que acepta Meta (ver formato_envio); el nombre, para poder decir
+        "se lo mando a Laura" sin que nadie escriba un número.
         """
         ...
 
 
-def leer_lineas(lineas: list[str]) -> dict[str, str]:
+def leer_lineas(lineas: list[str]) -> dict[str, Autorizado]:
     """
-    Convierte las líneas de la lista en {normalizado: como_está_escrito}.
+    Convierte las líneas de la lista en {normalizado: Autorizado}.
 
     Formato aceptado (una persona por línea):
         # comentario
         +54 9 11 1234-5678   # Ana - Administración
         54 261 15 346-9521   # Gus (escrito como lo acepta Meta)
-    Se ignoran las líneas vacías y lo que esté después de '#'.
+
+    Lo que está después del "#" es el nombre de la persona. Se ignoran las
+    líneas vacías y las que son solo un comentario.
     """
     numeros = {}
     for linea in lineas:
-        contenido = linea.split("#", 1)[0].strip()
+        partes = linea.split("#", 1)
+        contenido = partes[0].strip()
         if not contenido:
             continue
         numero = normalizar(contenido)
-        if numero:
-            numeros[numero] = solo_digitos(contenido)
-        else:
+        if not numero:
             log.warning("Línea de autorizados sin número válido: %r", linea.strip())
+            continue
+        nombre = partes[1].strip() if len(partes) > 1 else ""
+        numeros[numero] = Autorizado(normalizado=numero, escrito=solo_digitos(contenido), nombre=nombre)
     return numeros
 
 
@@ -74,10 +88,10 @@ class FuenteArchivo:
 
     def __init__(self, ruta: str):
         self.ruta = ruta
-        self._numeros: dict[str, str] = {}
+        self._numeros: dict[str, Autorizado] = {}
         self._fecha_leida: float | None = None
 
-    def obtener_numeros(self) -> dict[str, str]:
+    def obtener_numeros(self) -> dict[str, Autorizado]:
         try:
             fecha_modificacion = os.path.getmtime(self.ruta)
         except OSError:
@@ -111,7 +125,43 @@ class FiltroAutorizados:
         para enviar directo así, sin probar variantes. Si no, None.
         """
         normalizado = normalizar(numero)
-        escrito = self.fuente.obtener_numeros().get(normalizado)
-        if escrito and escrito != normalizado:
-            return escrito
+        autorizado = self.fuente.obtener_numeros().get(normalizado)
+        if autorizado and autorizado.escrito != normalizado:
+            return autorizado.escrito
         return None
+
+    def nombre_de(self, numero: str) -> str:
+        """El nombre de la lista para ese número, o "" si no tiene."""
+        autorizado = self.fuente.obtener_numeros().get(normalizar(numero))
+        return autorizado.nombre if autorizado else ""
+
+    def buscar_por_nombre(self, texto: str) -> list[Autorizado]:
+        """
+        Busca personas por nombre, sin distinguir mayúsculas ni acentos.
+        Devuelve TODAS las coincidencias: si hay dos "Lau", quien pidió tiene
+        que aclarar en vez de que el bot elija por su cuenta.
+        Si el texto es un número, busca por número.
+        """
+        buscado = _sin_acentos(texto)
+        if not buscado:
+            return []
+
+        autorizados = list(self.fuente.obtener_numeros().values())
+        por_numero = self.fuente.obtener_numeros().get(normalizar(texto))
+        if por_numero:
+            return [por_numero]
+
+        exactos = [a for a in autorizados if _sin_acentos(a.nombre) == buscado]
+        if exactos:
+            return exactos
+        # Por palabra: "laura" encuentra a "Laura Pérez - Diseño".
+        return [a for a in autorizados
+                if buscado in _sin_acentos(a.nombre).split()
+                or _sin_acentos(a.nombre).startswith(buscado + " ")]
+
+
+def _sin_acentos(texto: str) -> str:
+    """"Laura Pérez" -> "laura perez". Para comparar nombres sin sorpresas."""
+    plano = "".join(letra for letra in unicodedata.normalize("NFD", texto or "")
+                    if unicodedata.category(letra) != "Mn")
+    return " ".join(plano.lower().split())

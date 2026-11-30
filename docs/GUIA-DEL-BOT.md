@@ -25,6 +25,7 @@ Te devuelve la lista de lo que sabe hacer. Si no te acordás de nada de esta gu�
 | `/ayuda` | La lista de habilidades. También `/help` o `/start` |
 | `/nuevo` | Borra la conversación y empieza de cero. También `/reset` o `/borrar` |
 | `/uso` | Cuántas consultas y tokens se gastaron hoy, tuyos y de todo el bot, con el costo aproximado. También `/consumo` o `/gasto` |
+| `/mandar <nombre>` | Le reenvía a esa persona lo último que te contestó el bot. **Te pregunta antes de mandarlo** |
 
 ## Habilidades
 
@@ -76,6 +77,23 @@ Si el bot te pregunta algo y le contestás **sin comando**, sigue con el mismo t
 - `/nuevo` borra todo y empieza de cero.
 
 ---
+
+## Pasarle algo a un compañero
+
+Si el bot te contestó algo que le sirve a otra persona del equipo:
+
+> **Vos:** `/mandar Laura`
+>
+> **Bot:** 📨 Le voy a mandar esto a *Laura Perez*:
+> *(lo que te había contestado)*
+> ¿Lo mando? Contestá *sí* o *no*.
+>
+> **Vos:** dale
+>
+> **Bot:** ✅ Listo, se lo mandé a *Laura Perez*.
+
+A Laura le llega con un *"De parte de…"* con tu nombre. **Nunca manda nada sin tu confirmación**, y
+si contestás cualquier otra cosa, lo cancela. Solo se le puede mandar a gente de la lista.
 
 ## Mandarle archivos
 

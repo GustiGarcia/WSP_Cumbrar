@@ -6,12 +6,14 @@ Meta antes de llegar acá, así que esto puede tardar sin problema.
 
 Flujo:
     1. ¿El número está autorizado?  -> si no, no se responde nada.
-    2. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
+    2. ¿Había algo esperando confirmación? Entonces este mensaje es la respuesta
+       ("sí" / "no") y el bot ejecuta o descarta (ver app/confirmacion.py).
+    3. Generar la respuesta: eco o IA, según MODO_RESPUESTA en el .env.
        Los audios se transcriben y se resumen (ver app/audio.py).
        Los PDF se leen y se resumen o se responden (ver app/pdf.py).
        Las imágenes se le pasan a un modelo con visión (ver app/imagenes.py).
        Con IA, el enrutador elige la skill (comando, automático o por defecto).
-    3. Enviar la respuesta por WhatsApp.
+    4. Enviar la respuesta por WhatsApp.
 """
 import logging
 import time
@@ -20,6 +22,9 @@ from functools import lru_cache
 from app.audio import responder_audio
 from app.autorizados import FiltroAutorizados, FuenteArchivo
 from app.config import Configuracion
+from app.confirmacion import (
+    MENSAJE_CANCELADO, MENSAJE_CANCELADO_POR_OTRO, AccionPendiente, RegistroPendientes, leer_respuesta,
+)
 from app.ia.base import ErrorCuotaIA, con_fecha_de_hoy, formatear_para_whatsapp
 from app.ia.fabrica import obtener_proveedor
 from app.meta_parser import MensajeEntrante
@@ -47,6 +52,15 @@ MENSAJE_LIMITE = (
     "Llegaste al límite de {limite} consultas por día. "
     "Se renueva mañana; si necesitás más, avisale al administrador del bot. (/uso para ver tu consumo)"
 )
+MENSAJE_MANDAR_USO = (
+    "Decime a quién: */mandar Laura*.\n"
+    "Le reenvío mi última respuesta a esa persona, y antes te pregunto si confirmás."
+)
+MENSAJE_SIN_NADA_QUE_MANDAR = (
+    "No tengo nada reciente para mandar. Hacé una consulta y después pedime que se la pase a alguien."
+)
+MENSAJE_NO_SE_PUDO_MANDAR = "No pude mandárselo. Revisá el log; la respuesta la tenés acá arriba."
+LARGO_VISTA_PREVIA = 400
 
 
 # Mensajes que traen un archivo. Los tres avisan primero ("recibí el audio...")
@@ -99,6 +113,85 @@ def obtener_registro(archivo: str) -> RegistroUso:
     return RegistroUso(archivo)
 
 
+@lru_cache
+def obtener_pendientes(minutos: float) -> RegistroPendientes:
+    """Las acciones esperando confirmación, una sola para todo el bot (en RAM)."""
+    return RegistroPendientes(minutos=minutos)
+
+
+def pendientes_de(config: Configuracion) -> RegistroPendientes:
+    return obtener_pendientes(config.minutos_confirmacion)
+
+
+def ultima_respuesta(config: Configuracion, numero: str) -> str:
+    """Lo último que el bot le contestó a esa persona, o "" si no hay nada reciente."""
+    conversacion = memoria_de(config).obtener(numero)
+    if not conversacion:
+        return ""
+    for turno in reversed(conversacion.historial):
+        if turno.rol == "asistente":
+            return turno.texto
+    return ""
+
+
+def preparar_reenvio(a_quien: str, config: Configuracion, numero: str, nombre_quien_manda: str) -> Respuesta:
+    """
+    /mandar <nombre>: deja preparado el reenvío de la última respuesta y pide
+    confirmación. **No manda nada todavía.**
+    """
+    if not a_quien.strip():
+        return Respuesta(MENSAJE_MANDAR_USO)
+
+    filtro = obtener_filtro(config.archivo_autorizados)
+    encontrados = filtro.buscar_por_nombre(a_quien)
+    if not encontrados:
+        return Respuesta(f"No encontré a «{a_quien}» en la lista de autorizados. "
+                         "Solo puedo mandarle a gente de la lista.")
+    if len(encontrados) > 1:
+        nombres = ", ".join(persona.nombre or persona.normalizado for persona in encontrados)
+        return Respuesta(f"Hay más de una persona que puede ser «{a_quien}»: {nombres}.\n"
+                         "Decime el nombre completo.")
+
+    texto = ultima_respuesta(config, numero)
+    if not texto:
+        return Respuesta(MENSAJE_SIN_NADA_QUE_MANDAR)
+
+    destino = encontrados[0]
+    quien = nombre_quien_manda or filtro.nombre_de(numero) or "alguien del equipo"
+    nombre_destino = destino.nombre or destino.normalizado
+
+    vista = texto if len(texto) <= LARGO_VISTA_PREVIA else texto[:LARGO_VISTA_PREVIA].rstrip() + "…"
+    descripcion = (f"📨 Le voy a mandar esto a *{nombre_destino}*:\n\n{vista}\n\n"
+                   "¿Lo mando? Contestá *sí* o *no*.")
+
+    pendientes_de(config).guardar(numero, AccionPendiente(
+        tipo="reenviar",
+        descripcion=descripcion,
+        datos={
+            "numero": destino.normalizado,
+            "formato": destino.escrito,
+            "nombre": nombre_destino,
+            "texto": f"📨 *De parte de {quien}:*\n\n{texto}",
+        },
+    ))
+    return Respuesta(descripcion)
+
+
+async def ejecutar_accion(accion: AccionPendiente, config: Configuracion) -> str:
+    """Hace lo que estaba pendiente, una vez que la persona dijo que sí."""
+    if accion.tipo == "reenviar":
+        enviado = await enviar_texto(config, accion.datos["numero"], accion.datos["texto"],
+                                     accion.datos.get("formato"))
+        if enviado:
+            log.info("REENVIADO -> %s (confirmado)", accion.datos["numero"])
+            return f"✅ Listo, se lo mandé a *{accion.datos['nombre']}*."
+        return MENSAJE_NO_SE_PUDO_MANDAR
+
+    # No debería pasar: significa que se guardó un tipo de acción que nadie sabe ejecutar.
+    log.error("Acción pendiente de tipo desconocido: %s", accion.tipo)
+    return "No supe cómo hacer eso. Pedímelo de nuevo."
+
+
 def paso_el_tope(config: Configuracion, numero: str) -> bool:
     """True si esa persona ya usó sus consultas del día (LIMITE_CONSULTAS_DIA; 0 = sin tope)."""
     if not config.limite_consultas_dia:
@@ -122,7 +215,7 @@ def respuesta_de_uso(config: Configuracion, numero: str) -> Respuesta:
 
 
 async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = "",
-                               proveedor=None) -> Respuesta:
+                               proveedor=None, nombre_quien_manda: str = "") -> Respuesta:
     """Elige la skill, le pasa la consulta (y la conversación anterior) a la IA y formatea la respuesta."""
     proveedor = proveedor or obtener_proveedor(config)
 
@@ -142,6 +235,8 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
         memoria.olvidar(numero)
     if eleccion.como == "uso":
         return respuesta_de_uso(config, numero)
+    if eleccion.como == "mandar":
+        return preparar_reenvio(eleccion.consulta, config, numero, nombre_quien_manda)
     if eleccion.respuesta_directa:
         log.info("Respuesta directa (%s), sin IA", eleccion.como)
         return Respuesta(eleccion.respuesta_directa)
@@ -194,7 +289,26 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
             """Manda un mensaje intermedio (por ejemplo, 'recibí el audio...')."""
             await enviar_texto(config, mensaje.numero, texto, formato)
 
-        # 2) Generar la respuesta (texto y, si corresponde, archivos)
+        # 2) ¿Había algo esperando confirmación? Entonces este mensaje es la respuesta.
+        if mensaje.tipo == "texto":
+            accion = pendientes_de(config).obtener(mensaje.numero)
+            if accion is not None:
+                decision = leer_respuesta(mensaje.texto)
+                pendientes_de(config).olvidar(mensaje.numero)
+                if decision == "si":
+                    await enviar_texto(config, mensaje.numero,
+                                       await ejecutar_accion(accion, config), formato)
+                    return
+                if decision == "no":
+                    log.info("CANCELADO por %s: %s", mensaje.numero, accion.tipo)
+                    await enviar_texto(config, mensaje.numero, MENSAJE_CANCELADO, formato)
+                    return
+                # Cualquier otra cosa: ante la duda NO se actúa. Se avisa y el
+                # mensaje sigue su camino normal.
+                log.info("Sin confirmar (%s): llegó otro mensaje, se descarta la acción", accion.tipo)
+                await enviar_texto(config, mensaje.numero, MENSAJE_CANCELADO_POR_OTRO, formato)
+
+        # 3) Generar la respuesta (texto y, si corresponde, archivos)
         # El proveedor va envuelto en ProveedorContado para sumar los tokens de
         # todas las consultas del mensaje (elegir skill, hablantes, resumen, tareas).
         contado = None
@@ -213,7 +327,8 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
                     responder = funcion_del_tipo(mensaje.tipo)
                     respuesta = await responder(mensaje, config, lambda: contado, avisar, recordar)
                 else:
-                    respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero, contado)
+                    respuesta = await generar_respuesta_ia(mensaje.texto, config, mensaje.numero,
+                                                           contado, mensaje.nombre)
             except TopeAlcanzado:
                 respuesta = Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
             except ErrorCuotaIA:
@@ -228,7 +343,7 @@ async def procesar_mensaje(mensaje: MensajeEntrante, config: Configuracion) -> N
         else:
             respuesta = generar_respuesta_eco(mensaje.texto)
 
-        # 3) Anotar el consumo (solo si se usó la IA): es lo que mira el tope y /uso
+        # 3.1) Anotar el consumo (solo si se usó la IA): es lo que mira el tope y /uso
         if respuesta.consumo and contado:
             obtener_registro(config.archivo_uso).registrar(
                 mensaje.numero, respuesta.consumo.skill, respuesta.consumo.tipo,

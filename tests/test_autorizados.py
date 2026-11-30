@@ -1,7 +1,7 @@
 """Tests del filtro de números autorizados."""
 import os
 
-from app.autorizados import FiltroAutorizados, FuenteArchivo, leer_lineas
+from app.autorizados import Autorizado, FiltroAutorizados, FuenteArchivo, leer_lineas
 
 CONTENIDO = """\
 # Lista de prueba
@@ -23,7 +23,7 @@ class FuenteFija:
     """Fuente en memoria: muestra que el filtro funciona con cualquier fuente."""
 
     def __init__(self, numeros):
-        self.numeros = {n: n for n in numeros}
+        self.numeros = {n: Autorizado(normalizado=n, escrito=n) for n in numeros}
 
     def obtener_numeros(self):
         return self.numeros
@@ -34,8 +34,10 @@ class FuenteFija:
 def test_leer_lineas_ignora_comentarios_y_vacias_y_normaliza():
     numeros = leer_lineas(CONTENIDO.splitlines())
     assert set(numeros) == {"5491112345678", "5493511234567", "34600111222"}
-    # también guarda cómo estaba escrito cada número (solo dígitos)
-    assert numeros["5493511234567"] == "543511234567"
+    # también guarda cómo estaba escrito cada número (solo dígitos) y el nombre
+    beto = numeros["5493511234567"]
+    assert beto.escrito == "543511234567"
+    assert beto.nombre == "Beto (Córdoba, sin 9)"
 
 
 # ---------- Filtro ----------
@@ -114,3 +116,39 @@ def test_formato_envio_none_si_esta_escrito_como_llega_de_meta(tmp_path):
 def test_formato_envio_none_si_no_esta_autorizado(tmp_path):
     filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path, "+54 261 15 346-9521\n"))))
     assert filtro.formato_envio("5491199999999") is None
+
+
+# ---------- Nombres ----------
+
+def test_guarda_el_nombre_de_cada_persona(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path))))
+    assert filtro.nombre_de("5491112345678") == "Ana (con 9 y con formato)"
+    assert filtro.nombre_de("549999999999") == ""
+
+
+def test_buscar_por_nombre_sin_importar_mayusculas_ni_acentos(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path))))
+    assert [a.normalizado for a in filtro.buscar_por_nombre("ana")] == ["5491112345678"]
+    assert [a.normalizado for a in filtro.buscar_por_nombre("CÓRDOBA")] == []   # no es una palabra del nombre
+    assert [a.normalizado for a in filtro.buscar_por_nombre("Beto")] == ["5493511234567"]
+
+
+def test_buscar_por_nombre_tambien_acepta_un_numero(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path))))
+    assert [a.normalizado for a in filtro.buscar_por_nombre("+54 11 1234-5678")] == ["5491112345678"]
+
+
+def test_si_el_nombre_es_ambiguo_devuelve_todos(tmp_path):
+    archivo = crear_archivo(tmp_path, """+54 9 11 1111-1111   # Laura Perez
++54 9 11 2222-2222   # Laura Gomez
+""")
+    filtro = FiltroAutorizados(FuenteArchivo(str(archivo)))
+    # Dos Lauras: el bot tiene que pedir que aclaren, no elegir por su cuenta.
+    assert len(filtro.buscar_por_nombre("Laura")) == 2
+    assert len(filtro.buscar_por_nombre("Laura Gomez")) == 1
+
+
+def test_buscar_un_nombre_que_no_esta_no_devuelve_nada(tmp_path):
+    filtro = FiltroAutorizados(FuenteArchivo(str(crear_archivo(tmp_path))))
+    assert filtro.buscar_por_nombre("Pedro") == []
+    assert filtro.buscar_por_nombre("") == []

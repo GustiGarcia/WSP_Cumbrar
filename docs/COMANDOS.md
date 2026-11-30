@@ -155,6 +155,18 @@ Conviene tener los logs a la vista mientras se prueba (`docker compose logs -f b
 | 2.4 | Empezar algo con `/copy`, después `docker compose restart bot`, y seguir con `más corto` | **Sigue el hilo**: la memoria aguanta el reinicio (`MEMORIA_EN_DISCO=true`) |
 | 2.5 | Con `MEMORIA_EN_DISCO=false` y `docker compose up -d`, repetir la 2.4 | Ahora **no** se acuerda: la memoria estaba solo en RAM |
 
+### Confirmar antes de actuar
+
+| # | Mandar | Tiene que pasar |
+|---|---|---|
+| 2.6 | Una consulta cualquiera y después `/mandar <nombre de otro autorizado>` | Muestra lo que le va a mandar y pregunta. **A esa persona no le llega nada todavía** |
+| 2.7 | Contestar `dale` | Recién ahí le llega, con el encabezado "De parte de…". El bot confirma |
+| 2.8 | Repetir y contestar `no` | No le llega nada: "Listo, no lo hice" |
+| 2.9 | Repetir y contestar otra cosa (`mejor armame un resumen`) | Avisa que canceló lo pendiente y responde el mensaje nuevo. **No manda nada** |
+| 2.10 | `/mandar Pedro` (alguien que no está en la lista) | "No encontré a «Pedro»" |
+| 2.11 | `/mandar` sin nombre | Explica cómo se usa |
+| 2.12 | Esperar 10 minutos sin contestar y después decir `dale` | Ya venció: no manda nada |
+
 ### La fecha de hoy
 
 | # | Mandar | Tiene que pasar |

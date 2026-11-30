@@ -83,6 +83,10 @@ class Configuracion(BaseSettings):
     # txt = archivo de texto, mensaje = pegada debajo del resumen, no = solo el resumen. ("archivo" = txt)
     audio_transcripcion: Literal["docx", "txt", "archivo", "mensaje", "no"] = "docx"
 
+    # --- Confirmar antes de actuar (ver app/confirmacion.py) ---
+    # Minutos que el bot espera un "sí" antes de dar la acción por cancelada.
+    minutos_confirmacion: float = 10
+
     # --- Registro de uso y tope diario (ver app/uso.py) ---
     archivo_uso: str = "registro/uso.sqlite"   # base SQLite; sobrevive al reinicio
     limite_consultas_dia: int = 0              # 0 = sin tope; si no, consultas por persona y por día

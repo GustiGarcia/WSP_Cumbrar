@@ -20,6 +20,8 @@ services:
       # sin reconstruir ni reiniciar (":ro" = el contenedor solo puede leer)
       - ./data:/app/data:ro
       - ./skills:/app/skills:ro
+      # Plantilla del acta con el logo: se puede cambiar el .docx sin reconstruir
+      - ./plantillas:/app/plantillas:ro
       # Registro de uso (SQLite). Va con permiso de escritura y fuera del contenedor,
       # así los datos sobreviven a un "docker compose down" o a reconstruir la imagen.
       - ./registro:/app/registro

@@ -18,9 +18,11 @@ def memoria_limpia():
     """Cada test arranca sin conversaciones guardadas y con su propio registro de uso."""
     procesador.obtener_memoria.cache_clear()
     procesador.obtener_registro.cache_clear()
+    procesador.obtener_pendientes.cache_clear()
     yield
     procesador.obtener_memoria.cache_clear()
     procesador.obtener_registro.cache_clear()
+    procesador.obtener_pendientes.cache_clear()
 
 
 @pytest.fixture
@@ -468,3 +470,116 @@ def test_con_el_tope_alcanzado_no_se_gasta_ni_en_elegir_la_skill(config_dos_skil
 
     assert falso.llamadas == gastado
     assert "límite de 1 consultas por día" in enviados[-1][1]
+
+
+# ---------- Confirmar antes de actuar: /mandar ----------
+# La regla del proyecto: nada sale para afuera sin un "sí". Estos tests
+# comprueban sobre todo lo que NO pasa.
+
+@pytest.fixture
+def config_equipo(config, tmp_path):
+    """Dos personas en la lista, con nombre, y una skill."""
+    archivo = tmp_path / "equipo.txt"
+    archivo.write_text("+54 9 11 1234-5678   # Gus\n"
+                       "54 261 15 346-9999   # Laura Perez\n", encoding="utf-8")
+    carpeta = tmp_path / "skills"
+    carpeta.mkdir()
+    (carpeta / "general.md").write_text(
+        "---\nnombre: general\ndescripcion: todo\n---\nReglas", encoding="utf-8")
+    return config.model_copy(update={
+        "modo_respuesta": "ia", "gemini_api_key": "clave", "carpeta_skills": str(carpeta),
+        "archivo_autorizados": str(archivo),
+    })
+
+
+@pytest.fixture
+def enviados_a(monkeypatch):
+    """Lista de (número, texto) de TODO lo enviado, a quien sea."""
+    lista = []
+
+    async def enviar_falso(config, numero, texto, formato_preferido=None):
+        lista.append((numero, texto))
+        return True
+
+    monkeypatch.setattr(procesador, "enviar_texto", enviar_falso)
+    return lista
+
+
+def conversar(textos, config, numero="5491112345678"):
+    for texto in textos:
+        m = MensajeEntrante(id="w-" + texto[:12], numero=numero, nombre="Gus", texto=texto)
+        asyncio.run(procesador.procesar_mensaje(m, config))
+
+
+def test_mandar_no_manda_nada_hasta_que_se_confirma(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+
+    conversar(["hola", "/mandar Laura"], config_equipo)
+
+    # Todo lo enviado fue a quien escribió: a Laura no le llegó nada todavía.
+    assert {numero for numero, _ in enviados_a} == {"5491112345678"}
+    assert "Le voy a mandar esto a *Laura Perez*" in enviados_a[-1][1]
+    assert "¿Lo mando?" in enviados_a[-1][1]
+
+
+def test_recien_con_el_si_se_manda(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+
+    conversar(["hola", "/mandar Laura", "dale"], config_equipo)
+
+    a_laura = [texto for numero, texto in enviados_a if numero == "5492613469999"]
+    assert len(a_laura) == 1
+    assert a_laura[0].startswith("📨 *De parte de Gus:*")
+    assert "respuesta" in a_laura[0]                       # el texto que había contestado el bot
+    assert "se lo mandé a *Laura Perez*" in enviados_a[-1][1]
+
+
+def test_con_un_no_no_se_manda(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+
+    conversar(["hola", "/mandar Laura", "no"], config_equipo)
+
+    assert not [t for numero, t in enviados_a if numero == "5492613469999"]
+    assert enviados_a[-1][1] == procesador.MENSAJE_CANCELADO
+
+
+def test_si_contesta_otra_cosa_se_cancela_y_sigue(config_equipo, enviados_a, monkeypatch):
+    # Ante la duda, NO se actúa.
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+
+    conversar(["hola", "/mandar Laura", "mejor armame un resumen"], config_equipo)
+
+    assert not [t for numero, t in enviados_a if numero == "5492613469999"]
+    textos = [t for _, t in enviados_a]
+    assert procesador.MENSAJE_CANCELADO_POR_OTRO in textos
+    assert textos[-1] == "respuesta"                       # el mensaje siguió su camino normal
+
+
+def test_un_si_despues_de_que_vencio_no_manda(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+    conversar(["hola", "/mandar Laura"], config_equipo)
+
+    # Se envejece la acción pendiente a mano, para no esperar 10 minutos reales.
+    registro = procesador.pendientes_de(config_equipo)
+    registro._pendientes["5491112345678"].momento -= 3600
+
+    conversar(["dale"], config_equipo)
+    assert not [t for numero, t in enviados_a if numero == "5492613469999"]
+
+
+def test_mandar_sin_nombre_explica_como_se_usa(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+    conversar(["hola", "/mandar"], config_equipo)
+    assert enviados_a[-1][1] == procesador.MENSAJE_MANDAR_USO
+
+
+def test_no_se_puede_mandar_a_alguien_que_no_esta_en_la_lista(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+    conversar(["hola", "/mandar Pedro"], config_equipo)
+    assert "No encontré a «Pedro»" in enviados_a[-1][1]
+
+
+def test_sin_nada_que_mandar_lo_dice(config_equipo, enviados_a, monkeypatch):
+    monkeypatch.setattr(procesador, "obtener_proveedor", lambda config: ProveedorQueCuenta())
+    conversar(["/mandar Laura"], config_equipo)            # sin consulta previa
+    assert enviados_a[-1][1] == procesador.MENSAJE_SIN_NADA_QUE_MANDAR
