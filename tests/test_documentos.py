@@ -112,3 +112,39 @@ def test_una_frase_con_coma_no_se_toma_como_hablante():
     doc = abrir(crear_acta_docx(RESUMEN, t))
     linea = next(p for p in doc.paragraphs if p.text.startswith("Hola, esto"))
     assert len(linea.runs) == 1 and not linea.runs[0].bold
+
+
+# ---------- Una sola sección de tareas ----------
+
+RESUMEN_CON_TAREAS = (
+    "*Resumen de reunión*\n\n"
+    "*Participantes:* Laura y Martín.\n\n"
+    "*Temas tratados:*\n- La propuesta para Acomat.\n\n"
+    "*Tareas:*\n- Mandar la propuesta — Martín — viernes\n\n"
+    "*Próximos pasos:* Martín manda la propuesta."
+)
+
+
+def titulos(datos):
+    return [p.text for p in abrir(datos).paragraphs if p.style.name.startswith("Heading")]
+
+
+def test_con_tabla_de_tareas_la_seccion_del_resumen_no_se_repite():
+    from datetime import date
+    from app.tareas import Tarea
+    t = Transcripcion("Laura: Hola", True, 60.0, texto_con_tiempos="[00:00] Laura: Hola")
+    datos = crear_acta_docx(RESUMEN_CON_TAREAS, t, tareas=[Tarea("Mandar la propuesta", "Martín", date(2026, 12, 5))])
+
+    assert titulos(datos).count("Tareas") == 1          # antes aparecía dos veces
+    textos = [p.text for p in abrir(datos).paragraphs]
+    assert "Mandar la propuesta — Martín — viernes" not in textos   # la viñeta del resumen no está
+    assert "La propuesta para Acomat." in textos        # el resto del resumen sí
+    assert any("Próximos pasos" in texto for texto in textos)       # y lo que venía después también
+
+
+def test_sin_tabla_de_tareas_queda_la_seccion_del_resumen():
+    t = Transcripcion("Laura: Hola", True, 60.0, texto_con_tiempos="[00:00] Laura: Hola")
+    datos = crear_acta_docx(RESUMEN_CON_TAREAS, t)
+
+    assert "Tareas" in titulos(datos)
+    assert "Mandar la propuesta — Martín — viernes" in [p.text for p in abrir(datos).paragraphs]

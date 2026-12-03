@@ -29,6 +29,8 @@ GRIS = RGBColor(0x80, 0x80, 0x80)
 
 # Partes de una línea con formato de WhatsApp: *negrita* o _cursiva_
 PATRON_FORMATO = re.compile(r"(\*[^*\n]+\*|_[^_\n]+_)")
+# Una línea que empieza con una etiqueta en negrita ("*Próximos pasos:* ...")
+ETIQUETA_AL_PRINCIPIO = re.compile(r"^\*[^*\n]+\*")
 # Línea de transcripción: "[01:15] Hablante B: texto" o, con los nombres puestos, "[01:15] Laura: texto".
 # El nombre no puede tener comas ni puntos, para no confundir una frase común con un hablante.
 PATRON_INTERVENCION = re.compile(r"^(\[[\d:]+\]\s*)?([^:,.;!?\n]{1,40}:)\s*(.*)$")
@@ -47,8 +49,14 @@ def agregar_texto_con_formato(parrafo, texto: str) -> None:
             parrafo.add_run(parte)
 
 
-def agregar_resumen(documento, resumen: str) -> None:
-    """Pasa el resumen (formato WhatsApp) a párrafos de Word."""
+def agregar_resumen(documento, resumen: str, omitir: set[str] | None = None) -> None:
+    """
+    Pasa el resumen (formato WhatsApp) a párrafos de Word.
+    omitir: secciones que no se copian (por ejemplo {"tareas"} cuando el acta ya
+    tiene la tabla de tareas: si no, aparecerían dos veces).
+    """
+    omitir = {seccion.lower() for seccion in (omitir or set())}
+    salteando = False
     for linea in resumen.splitlines():
         linea = linea.strip()
         if not linea:
@@ -56,8 +64,17 @@ def agregar_resumen(documento, resumen: str) -> None:
         # Una línea que es solo "*Título*" -> subtítulo (salvo "Resumen de reunión": ya hay un título "Resumen")
         if linea.startswith("*") and linea.endswith("*") and linea.count("*") == 2:
             titulo = linea.strip("*").rstrip(":")
-            if titulo.lower() != "resumen de reunión":
+            # Una sección omitida se saltea entera, hasta el título siguiente.
+            salteando = titulo.lower() in omitir
+            if not salteando and titulo.lower() != "resumen de reunión":
                 documento.add_heading(titulo, level=2)
+        elif salteando and ETIQUETA_AL_PRINCIPIO.match(linea):
+            # "*Próximos pasos:* Martín manda..." también empieza una sección nueva,
+            # aunque venga en la misma línea que su texto: se deja de saltear.
+            salteando = False
+            agregar_texto_con_formato(documento.add_paragraph(), linea)
+        elif salteando:
+            continue
         elif linea.startswith(("- ", "• ")):
             agregar_texto_con_formato(documento.add_paragraph(style="List Bullet"), linea[2:])
         else:
@@ -135,7 +152,9 @@ def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime 
     run.font.size = Pt(9)
 
     documento.add_heading("Resumen", level=1)
-    agregar_resumen(documento, resumen)
+    # Con tabla de tareas, la sección "Tareas" del resumen sobra: la tabla es la
+    # versión ordenada (responsable y fecha ya resuelta) y tener las dos repite lo mismo.
+    agregar_resumen(documento, resumen, omitir={"tareas"} if tareas else None)
 
     if tareas:
         documento.add_heading("Tareas", level=1)
