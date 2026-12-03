@@ -20,6 +20,13 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# ffmpeg: parte los audios largos en bloques para transcribirlos en paralelo
+# (ver app/partir_audio.py). Sin ffmpeg el bot funciona igual, pero manda el
+# audio entero a OpenAI y una reunión larga tarda bastante más.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # 1) Primero solo las dependencias: Docker guarda este paso en caché y no
 #    reinstala todo cada vez que cambia el código.
 COPY requirements.txt .

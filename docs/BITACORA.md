@@ -259,6 +259,19 @@ Y un tercero, que cambió la decisión de fondo:
 - **Falta probar** el link desde el teléfono (el navegador de acá no está con sesión de Google: la URL
   redirige a la página de producto en vez de abrir el formulario del evento).
 
+### 02/12/2026: Audios largos en bloques paralelos
+
+- **Problema medido:** un audio real de 11 min tardó 5,2 min en transcribirse (el bot avisaba solo
+  "puede tardar unos minutos" y después no daba señales).
+- **Cambio:** desde `AUDIO_PARTIR_DESDE_SEGUNDOS` (6 min) el audio se parte con **ffmpeg** en bloques de 4 min
+  y se transcriben de a 4 en paralelo (`app/partir_audio.py`). ffmpeg se agregó a la imagen de Docker; sin
+  ffmpeg, o si falla, el audio se manda entero como antes.
+- El primer mensaje ahora dice **cuánto dura el audio y cuánto va a tardar**.
+- Cada bloque numera sus hablantes por su cuenta: los del bloque 2 pasan a ser `A2`, `B2`… para no dar por
+  hecho que son la misma persona. La identificación por IA puede unificarlos por nombre, y para eso ahora se le
+  muestran trozos de toda la reunión y no solo el principio. Si no se los identifica, el acta lo aclara.
+- **Prueba real:** audio de 6,6 min → 2 bloques → transcripción en 136 s (entero habrían sido unos 190 s).
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---

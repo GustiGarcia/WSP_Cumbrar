@@ -69,6 +69,10 @@ class Configuracion(BaseSettings):
     # --- Audios (transcripción con OpenAI; requiere OPENAI_API_KEY) ---
     transcripcion_modelo: str = "gpt-4o-transcribe-diarize"   # separa quién habló
     transcripcion_modelo_respaldo: str = "gpt-transcribe"     # si el principal falla o se da de baja
+    # Audios largos: se parten en bloques y se transcriben en paralelo (necesita ffmpeg).
+    audio_partir_desde_segundos: int = 360    # 0 = nunca partir
+    audio_bloque_segundos: int = 240          # cuánto dura cada bloque
+    audio_bloques_en_paralelo: int = 4        # cuántos bloques se transcriben a la vez
     identificar_hablantes: bool = True                        # "Hablante A" -> el nombre real, si se deduce
     extraer_tareas: bool = True                               # tareas de la reunión + links para agendarlas
     # true agrega también el .ics como archivo. WhatsApp lo muestra como un texto en el

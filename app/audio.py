@@ -4,7 +4,8 @@ Audios de reuniones: de una nota de voz de WhatsApp a un resumen (y la transcrip
 Flujo:
     1. Aviso inmediato: "Recibí el audio, lo estoy procesando..."
     2. Descargar el audio de Meta.
-    3. Transcribirlo con OpenAI (con "quién habló" si el modelo lo soporta).
+    3. Transcribirlo con OpenAI (con "quién habló" si el modelo lo soporta). Los audios largos
+       se parten en bloques y se transcriben en paralelo (ver app/partir_audio.py).
     4. Pasarle la transcripción a la skill de reuniones (SKILL_AUDIO, por defecto "reunion").
     5. Sacar las tareas (EXTRAER_TAREAS) y armar un .ics para agregarlas al calendario.
     6. Devolver el resumen y, según AUDIO_TRANSCRIPCION:
@@ -16,6 +17,7 @@ Flujo:
 El audio no se guarda: se procesa en memoria y se descarta.
 """
 import logging
+import math
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -27,7 +29,10 @@ from app.config import Configuracion
 from app.documentos import MIME_DOCX, crear_acta_docx
 from app.hablantes import aplicar_nombres, identificar_hablantes
 from app.ia.base import ProveedorIA, formatear_para_whatsapp
-from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir
+from app.ia.transcripcion import (
+    FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir, transcribir_en_bloques,
+)
+from app.partir_audio import Bloque, ErrorFfmpeg, duracion_de, hay_ffmpeg, partir
 from app.meta_parser import MensajeEntrante
 from app.respuestas import Adjunto, Consumo, Respuesta
 from app.skills import cargar_skills
@@ -39,6 +44,10 @@ log = logging.getLogger(__name__)
 TAMANIO_MAXIMO = 25 * 1024 * 1024  # límite de la API de transcripción de OpenAI
 
 MENSAJE_RECIBIDO = "🎙️ Recibí el audio. Lo estoy transcribiendo y resumiendo; puede tardar unos minutos."
+# Cuánto tarda la transcripción comparada con lo que dura el audio (medido con el
+# modelo que separa voces: 11 min de audio -> unos 5 min), más lo que tarda el resumen.
+FACTOR_TRANSCRIPCION = 0.55
+SEGUNDOS_RESUMEN = 20
 MENSAJE_SIN_MODO_IA = "Recibí un audio. Para transcribirlo, el bot tiene que estar en modo IA (MODO_RESPUESTA=ia)."
 MENSAJE_SIN_OPENAI = "Recibí un audio, pero la transcripción no está configurada (falta OPENAI_API_KEY)."
 MENSAJE_MUY_GRANDE = "El audio es demasiado largo (máximo 25 MB). Mandalo en partes más cortas."
@@ -119,17 +128,74 @@ async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) 
     )
 
 
-async def transcribir_con_respaldo(config: Configuracion, audio: bytes, extension: str) -> Transcripcion:
+def aviso_recibido(duracion: float, config: Configuracion) -> str:
+    """El primer mensaje, con la duración del audio y cuánto va a tardar (si se pudo medir)."""
+    if not duracion:
+        return MENSAJE_RECIBIDO
+
+    estimado = estimacion_segundos(duracion, config)
+    return (f"🎙️ Recibí el audio ({duracion_legible(duracion)}). "
+            f"Te mando el resumen y el acta en unos {duracion_legible(estimado)}.")
+
+
+def estimacion_segundos(duracion: float, config: Configuracion) -> float:
+    """
+    Cuánto va a tardar. Si el audio se parte, los bloques van en paralelo: lo que
+    manda es cuántas tandas hacen falta, no la duración total.
+    """
+    if config.audio_partir_desde_segundos and duracion > config.audio_partir_desde_segundos:
+        bloques = math.ceil(duracion / config.audio_bloque_segundos)
+        tandas = math.ceil(bloques / max(1, config.audio_bloques_en_paralelo))
+        audio_por_tanda = tandas * config.audio_bloque_segundos
+    else:
+        audio_por_tanda = duracion
+    return audio_por_tanda * FACTOR_TRANSCRIPCION + SEGUNDOS_RESUMEN
+
+
+async def transcribir_audio(config: Configuracion, audio: bytes, extension: str,
+                            duracion: float) -> Transcripcion:
+    """
+    Transcribe el audio: entero si es corto, o partido en bloques y en paralelo si es largo.
+    Si no se puede partir (falta ffmpeg o falla), manda el audio entero.
+    """
+    hay_que_partir = (
+        config.audio_partir_desde_segundos
+        and duracion > config.audio_partir_desde_segundos
+        and hay_ffmpeg()
+    )
+    if hay_que_partir:
+        try:
+            bloques = await partir(audio, extension, config.audio_bloque_segundos)
+            log.info("Audio partido en %d bloques de %d s: se transcriben de a %d",
+                     len(bloques), config.audio_bloque_segundos, config.audio_bloques_en_paralelo)
+            return await transcribir_con_respaldo(
+                config, bloques=bloques, extension="mp3",   # partir() devuelve los bloques en MP3
+            )
+        except ErrorFfmpeg as error:
+            log.warning("No se pudo partir el audio (%s): lo mando entero", error)
+
+    return await transcribir_con_respaldo(config, audio=audio, extension=extension)
+
+
+async def transcribir_con_respaldo(config: Configuracion, audio: bytes | None = None,
+                                   bloques: list[Bloque] | None = None,
+                                   extension: str = "") -> Transcripcion:
     """Usa TRANSCRIPCION_MODELO; si ese modelo ya no existe o no anda, prueba con el de respaldo."""
+    async def con(modelo: str) -> Transcripcion:
+        if bloques is not None:
+            return await transcribir_en_bloques(config.openai_api_key, modelo, bloques, extension,
+                                                en_paralelo=config.audio_bloques_en_paralelo)
+        return await transcribir(config.openai_api_key, modelo, audio, extension)
+
     try:
-        return await transcribir(config.openai_api_key, config.transcripcion_modelo, audio, extension)
+        return await con(config.transcripcion_modelo)
     except (openai.NotFoundError, openai.BadRequestError) as error:
         respaldo = config.transcripcion_modelo_respaldo
         if not respaldo or respaldo == config.transcripcion_modelo:
             raise
         log.warning("Falló el modelo de transcripción %s (%s): uso %s",
                     config.transcripcion_modelo, getattr(error, "message", error), respaldo)
-        return await transcribir(config.openai_api_key, respaldo, audio, extension)
+        return await con(respaldo)
 
 
 async def responder_audio(
@@ -156,18 +222,20 @@ async def responder_audio(
         log.warning("%s", error)
         return Respuesta(MENSAJE_FORMATO)
 
-    await avisar(MENSAJE_RECIBIDO)  # el resumen tarda: avisamos que lo recibimos
-
-    # 1) Descargar
+    # 1) Descargar (antes del aviso: así el aviso ya dice cuánto dura y cuánto va a tardar)
     try:
         audio, _ = await descargar_media(config, mensaje.media_id, TAMANIO_MAXIMO)
     except ErrorDescarga as error:
         log.error("Descarga de audio: %s", error)
+        await avisar(MENSAJE_RECIBIDO)
         return Respuesta(MENSAJE_MUY_GRANDE if error.muy_grande else MENSAJE_DESCARGA)
 
-    # 2) Transcribir
+    duracion = await duracion_de(audio, extension)
+    await avisar(aviso_recibido(duracion, config))  # el resumen tarda: avisamos qué esperar
+
+    # 2) Transcribir (los audios largos, partidos en bloques y en paralelo)
     inicio = time.perf_counter()
-    transcripcion = await transcribir_con_respaldo(config, audio, extension)
+    transcripcion = await transcribir_audio(config, audio, extension, duracion)
     del audio  # no se guarda el audio
     log.info("Audio transcripto en %.1f s | %.0f s de audio | hablantes: %s | %d caracteres",
              time.perf_counter() - inicio, transcripcion.duracion_segundos,

@@ -1,7 +1,10 @@
 """Tests de la identificación de hablantes ("Hablante A" -> "Laura")."""
 import asyncio
 
-from app.hablantes import CARACTERES_PARA_IDENTIFICAR, aplicar_nombres, identificar_hablantes, leer_nombres
+from app.hablantes import (
+    CARACTERES_PARA_IDENTIFICAR, aplicar_nombres, identificar_hablantes, leer_nombres,
+    muestra_para_identificar,
+)
 from app.ia.base import RespuestaIA
 
 TRANSCRIPCION = "Hablante A: Hola, soy Laura.\nHablante B: Perfecto, Laura; soy Martín."
@@ -68,13 +71,30 @@ def test_no_confunde_hablante_a_con_hablante_ab():
 
 def test_identifica_sin_busqueda_web_y_recorta_el_texto():
     proveedor = ProveedorQueResponde('{"A": "Laura", "B": "Martín"}')
-    largo = "Hablante A: " + "hola " * 5000
+    largo = "\n".join(f"Hablante A: linea {i} " + "hola " * 20 for i in range(500))
 
     nombres = asyncio.run(identificar_hablantes(proveedor, largo))
 
     assert nombres == {"A": "Laura", "B": "Martín"}
     assert proveedor.llamadas[0]["busqueda_web"] is False
-    assert len(proveedor.llamadas[0]["pregunta"]) == CARACTERES_PARA_IDENTIFICAR
+    assert len(proveedor.llamadas[0]["pregunta"]) <= CARACTERES_PARA_IDENTIFICAR + 100
+
+
+# ---------- Qué trozo de la transcripción se le muestra a la IA ----------
+
+def test_una_transcripcion_corta_va_entera():
+    assert muestra_para_identificar(TRANSCRIPCION) == TRANSCRIPCION
+
+
+def test_en_una_larga_se_toman_trozos_de_toda_la_reunion():
+    # Las etiquetas con número aparecen recién al final: tienen que entrar igual.
+    lineas = [f"Hablante A: bla {i} " + "x" * 60 for i in range(300)]
+    lineas += ["Hablante B2: soy Martín, cierro la reunión."]
+    muestra = muestra_para_identificar("\n".join(lineas))
+
+    assert "Hablante B2: soy Martín" in muestra
+    assert "[...]" in muestra                      # se ve que hay partes salteadas
+    assert len(muestra) <= CARACTERES_PARA_IDENTIFICAR + 100
 
 
 # ---------- Dentro del flujo del audio ----------

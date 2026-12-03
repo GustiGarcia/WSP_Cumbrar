@@ -413,7 +413,8 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 |---|---|
 | Nombres | `IDENTIFICAR_HABLANTES=true` reemplaza "Hablante A" por el nombre real cuando se deduce de la conversación |
 | Tamaño máximo | 25 MB (límite de OpenAI). Una nota de voz de 1 hora suele entrar |
-| Tiempo | Prueba real: audio de 15 s → resumen en ~15 s. Una reunión larga puede tardar unos minutos |
+| Tiempo | El bot avisa al recibirlo cuánto dura el audio y cuánto va a tardar. Pruebas reales: 15 s → ~15 s; 6,6 min → ~2,3 min (partido en 2 bloques); 11 min sin partir tardaba 5,2 min |
+| Audios largos | Desde `AUDIO_PARTIR_DESDE_SEGUNDOS` (6 min) el audio se parte con **ffmpeg** en bloques de `AUDIO_BLOQUE_SEGUNDOS` (4 min) y se transcriben `AUDIO_BLOQUES_EN_PARALELO` (4) a la vez. Sin ffmpeg, o si falla, se manda entero |
 | Modelos | `TRANSCRIPCION_MODELO=gpt-4o-transcribe-diarize` (separa hablantes, baja anunciada el 26/02/2027) y respaldo automático `gpt-transcribe` (sin hablantes) |
 | Formatos no soportados | AMR y AAC sin contenedor: el bot pide mandarlo como nota de voz o MP3/M4A/OGG |
 | Privacidad | El audio **no se guarda**: se procesa en memoria. Avisar a los participantes antes de grabar |
@@ -427,6 +428,14 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 | `txt` | El resumen y un **`.txt`** con la transcripción completa (`[01:15] Hablante B: ...`) |
 | `mensaje` | La transcripción pegada debajo del resumen (en varios mensajes si es larga) |
 | `no` | Solo el resumen |
+
+**Audios largos.** Transcribir una reunión entera es lento, así que desde 6 minutos el bot la parte en bloques
+y los transcribe en paralelo (`app/partir_audio.py`, con ffmpeg, que viene en la imagen de Docker).
+
+Cada bloque numera sus hablantes por su cuenta, así que el "Hablante A" del bloque 2 pasa a llamarse `A2`: no se
+puede dar por hecho que sea la misma persona. Después, la identificación de hablantes puede unificarlos por nombre
+(a la IA se le muestran trozos de toda la reunión, no solo el principio). Si no se los puede identificar, el acta
+aclara que las etiquetas con número son de otra parte del audio.
 
 El acta se arma con `python-docx` (`app/documentos.py`) **sobre `plantillas/acta.docx`**, que lleva el
 logo de DuE en el encabezado y el pie de la consultora. Esa plantilla se genera con

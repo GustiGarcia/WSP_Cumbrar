@@ -31,6 +31,12 @@ Respondé únicamente con un objeto JSON {"A": "Laura", "B": "Martín"}.
 - Usá solo nombres que aparezcan en el texto. No inventes ni completes apellidos.
 - Si no podés estar razonablemente seguro de un hablante, no lo incluyas.
 - Si no podés identificar a nadie, respondé {}.
+
+Importante: cuando el audio es largo se transcribe por partes, y entonces aparecen
+etiquetas con número ("Hablante A2", "Hablante B3"): son las de cada parte y NO
+siguen a las anteriores. La misma persona puede figurar como "A" en una parte y
+como "B2" en otra. Incluí una entrada por cada etiqueta que aparezca, aunque a
+varias les corresponda el mismo nombre, por ejemplo {"A": "Laura", "B2": "Laura"}.
 No agregues explicaciones ni ningún otro texto."""
 
 
@@ -70,7 +76,39 @@ def aplicar_nombres(texto: str, nombres: dict[str, str]) -> str:
     return texto
 
 
+def muestra_para_identificar(texto: str, limite: int = CARACTERES_PARA_IDENTIFICAR,
+                             partes: int = 4) -> str:
+    """
+    El trozo de transcripción que se le manda a la IA.
+
+    Si la transcripción entra en el límite, va entera. Si no, se toman varios trozos
+    repartidos a lo largo de la reunión, no solo el principio: en un audio largo las
+    etiquetas con número (A2, B3...) aparecen recién en las partes de más adelante,
+    y si no se las mostramos nadie las puede identificar.
+    """
+    if len(texto) <= limite:
+        return texto
+
+    lineas = texto.splitlines()
+    por_parte = max(1, limite // partes)
+    salto = max(1, len(lineas) // partes)
+
+    trozos, usado = [], 0
+    for comienzo in range(0, len(lineas), salto):
+        trozo = ""
+        for linea in lineas[comienzo:]:
+            if len(trozo) + len(linea) > por_parte:
+                break
+            trozo += linea + "\n"
+        if trozo:
+            trozos.append(trozo.rstrip())
+            usado += len(trozo)
+        if usado >= limite:
+            break
+    return "\n[...]\n".join(trozos)
+
+
 async def identificar_hablantes(proveedor: ProveedorIA, texto: str) -> dict[str, str]:
     """Devuelve {etiqueta: nombre}. Si algo falla, devuelve {} (se siguen usando las etiquetas)."""
-    respuesta = await proveedor.responder(texto[:CARACTERES_PARA_IDENTIFICAR], INSTRUCCIONES, busqueda_web=False)
+    respuesta = await proveedor.responder(muestra_para_identificar(texto), INSTRUCCIONES, busqueda_web=False)
     return leer_nombres(respuesta.texto)

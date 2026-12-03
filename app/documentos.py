@@ -98,6 +98,21 @@ def agregar_tareas(documento, tareas: list[Tarea]) -> None:
         celdas[2].text = fecha_legible(tarea.fecha, tarea.hora)
 
 
+def nota_hablantes(transcripcion: Transcripcion) -> str:
+    """
+    La aclaración sobre los hablantes que va arriba de la transcripción, si hace falta.
+    Un audio largo se transcribe por partes y cada parte numera sus hablantes por su
+    cuenta (A2, B3...), así que conviene decirlo cuando no se les pudo poner nombre.
+    """
+    if not transcripcion.con_hablantes or transcripcion.hablantes_con_nombre:
+        return ""
+    if transcripcion.por_bloques:
+        return ("Los hablantes aparecen como A, B, C…: no se pudo deducir el nombre de lo que se dijo. "
+                "El audio se transcribió por partes, y las etiquetas con número (A2, B3…) son de otra parte: "
+                "pueden ser las mismas personas.")
+    return "Los hablantes aparecen como A, B, C…: no se pudo deducir el nombre de lo que se dijo."
+
+
 def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime | None = None,
                     duracion: str = "", tareas: list[Tarea] | None = None) -> bytes:
     """Arma el acta y devuelve el archivo .docx como bytes (listo para mandar por WhatsApp)."""
@@ -127,9 +142,10 @@ def crear_acta_docx(resumen: str, transcripcion: Transcripcion, ahora: datetime 
         agregar_tareas(documento, tareas)
 
     documento.add_heading("Transcripción completa", level=1)
-    if transcripcion.con_hablantes and not transcripcion.hablantes_con_nombre:
+    aclaracion = nota_hablantes(transcripcion)
+    if aclaracion:
         nota = documento.add_paragraph()
-        run = nota.add_run("Los hablantes aparecen como A, B, C…: no se pudo deducir el nombre de lo que se dijo.")
+        run = nota.add_run(aclaracion)
         run.italic = True
         run.font.color.rgb = GRIS
         run.font.size = Pt(9)

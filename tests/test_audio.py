@@ -16,7 +16,9 @@ import app.audio as audio
 import app.whatsapp_client as wc
 from app.config import Configuracion
 from app.ia.base import RespuestaIA
-from app.ia.transcripcion import FormatoNoSoportado, Transcripcion, extension_del_audio, transcribir, unir_por_hablante
+from app.ia.transcripcion import (
+    FormatoNoSoportado, Segmento, Transcripcion, extension_del_audio, transcribir, unir_por_hablante,
+)
 from app.meta_parser import MensajeEntrante, extraer_mensajes
 from tests.ejemplos import payload_texto
 
@@ -64,8 +66,14 @@ def test_formato_no_soportado():
 
 # ---------- Transcripción ----------
 
-def segmento(hablante, texto):
-    return Obj(speaker=hablante, text=texto)
+def segmento(hablante, texto, inicio=0.0):
+    """Un segmento ya convertido (el que usan unir_por_hablante y los bloques)."""
+    return Segmento(inicio=inicio, texto=texto, hablante=hablante)
+
+
+def segmento_openai(hablante, texto, inicio=0.0):
+    """Lo que devuelve la API de OpenAI, antes de convertirlo."""
+    return Obj(speaker=hablante, text=texto, start=inicio)
 
 
 def test_une_segmentos_seguidos_del_mismo_hablante():
@@ -96,7 +104,8 @@ def error_400():
 
 def test_transcribe_con_hablantes(monkeypatch):
     pedidos = []
-    respuesta = Obj(segments=[segmento("A", "Hola"), segmento("B", "Chau")], text="Hola Chau", duration=65.0)
+    respuesta = Obj(segments=[segmento_openai("A", "Hola"), segmento_openai("B", "Chau")],
+                    text="Hola Chau", duration=65.0)
     cliente_falso(monkeypatch, [respuesta], pedidos)
 
     t = asyncio.run(transcribir("k", "modelo-x", b"audio", "ogg"))
@@ -268,7 +277,7 @@ def test_si_el_modelo_principal_no_existe_usa_el_de_respaldo(monkeypatch):
 
     monkeypatch.setattr(audio, "transcribir", transcribir_falso)
     t = asyncio.run(audio.transcribir_con_respaldo(
-        config(transcripcion_modelo="viejo", transcripcion_modelo_respaldo="nuevo"), b"a", "ogg"))
+        config(transcripcion_modelo="viejo", transcripcion_modelo_respaldo="nuevo"), audio=b"a", extension="ogg"))
     assert usados == ["viejo", "nuevo"] and t.texto == "texto"
 
 
@@ -282,8 +291,7 @@ def test_duracion_legible():
 
 def test_tiempos_al_principio_de_cada_intervencion():
     from app.ia.transcripcion import formato_tiempo
-    segmentos = [Obj(speaker="A", text="Hola.", start=0.0), Obj(speaker="A", text="Sigo.", start=4.0),
-                 Obj(speaker="B", text="Dale.", start=75.2)]
+    segmentos = [segmento("A", "Hola.", 0.0), segmento("A", "Sigo.", 4.0), segmento("B", "Dale.", 75.2)]
     assert unir_por_hablante(segmentos, con_tiempos=True) == "[00:00] Hablante A: Hola. Sigo.\n[01:15] Hablante B: Dale."
     assert formato_tiempo(3725) == "1:02:05"
 
