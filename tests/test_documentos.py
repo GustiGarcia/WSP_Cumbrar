@@ -71,7 +71,7 @@ def test_el_flujo_de_audio_adjunta_el_word_por_defecto(monkeypatch):
     async def descargar(config, media_id, tamanio_maximo):
         return b"audio", "audio/ogg"
 
-    async def transcribir_falso(api_key, modelo, datos, extension):
+    async def transcribir_falso(api_key, modelo, datos, extension, terminos=None):
         return TRANSCRIPCION
 
     class Proveedor:

@@ -19,6 +19,7 @@ El audio no se guarda: se procesa en memoria y se descarta.
 import logging
 import math
 import time
+from functools import lru_cache
 from dataclasses import replace
 from datetime import datetime
 from typing import Awaitable, Callable
@@ -27,6 +28,7 @@ import openai
 
 from app.config import Configuracion
 from app.documentos import MIME_DOCX, crear_acta_docx
+from app.glosario import Glosario, aplicar_correcciones, correcciones_de
 from app.hablantes import aplicar_nombres, identificar_hablantes
 from app.ia.base import ProveedorIA, formatear_para_whatsapp
 from app.ia.transcripcion import (
@@ -103,6 +105,32 @@ def armar_acta_word(resumen: str, transcripcion: Transcripcion, ahora: datetime 
     )
 
 
+async def corregir_con_glosario(proveedor: ProveedorIA, transcripcion: Transcripcion,
+                                config: Configuracion) -> Transcripcion:
+    """
+    Arregla los nombres propios y la jerga mal transcriptos, según data/glosario.txt.
+    Si no hay glosario, o algo falla, devuelve la transcripción sin cambios.
+    """
+    terminos = obtener_glosario(config.archivo_glosario).terminos()
+    if not terminos:
+        return transcripcion
+
+    inicio = time.perf_counter()
+    try:
+        correcciones = await correcciones_de(proveedor, transcripcion.texto, terminos)
+    except Exception:
+        log.exception("No se pudieron corregir los términos del glosario: sigo con la transcripción tal cual")
+        return transcripcion
+    if not correcciones:
+        return transcripcion
+
+    texto, cambios = aplicar_correcciones(transcripcion.texto, correcciones)
+    con_tiempos, _ = aplicar_correcciones(transcripcion.texto_con_tiempos, correcciones)
+    log.info("Glosario: %d correcciones en %.1f s (%s)", cambios, time.perf_counter() - inicio,
+             ", ".join(f"{mal}->{bien}" for mal, bien in list(correcciones.items())[:5]))
+    return replace(transcripcion, texto=texto, texto_con_tiempos=con_tiempos)
+
+
 async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) -> Transcripcion:
     """
     Reemplaza "Hablante A" por el nombre real en la transcripción, cuando se puede
@@ -126,6 +154,12 @@ async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) 
         texto_con_tiempos=aplicar_nombres(transcripcion.texto_con_tiempos, nombres),
         hablantes_con_nombre=True,
     )
+
+
+@lru_cache
+def obtener_glosario(ruta: str) -> Glosario:
+    """Un solo glosario por archivo (se relee solo cuando el archivo cambia)."""
+    return Glosario(ruta)
 
 
 def aviso_recibido(duracion: float, config: Configuracion) -> str:
@@ -181,11 +215,14 @@ async def transcribir_con_respaldo(config: Configuracion, audio: bytes | None = 
                                    bloques: list[Bloque] | None = None,
                                    extension: str = "") -> Transcripcion:
     """Usa TRANSCRIPCION_MODELO; si ese modelo ya no existe o no anda, prueba con el de respaldo."""
+    terminos = obtener_glosario(config.archivo_glosario).terminos()
+
     async def con(modelo: str) -> Transcripcion:
         if bloques is not None:
             return await transcribir_en_bloques(config.openai_api_key, modelo, bloques, extension,
-                                                en_paralelo=config.audio_bloques_en_paralelo)
-        return await transcribir(config.openai_api_key, modelo, audio, extension)
+                                                en_paralelo=config.audio_bloques_en_paralelo,
+                                                terminos=terminos)
+        return await transcribir(config.openai_api_key, modelo, audio, extension, terminos)
 
     try:
         return await con(config.transcripcion_modelo)
@@ -245,11 +282,14 @@ async def responder_audio(
 
     proveedor = proveedor_ia()
 
-    # 3) Ponerle nombre a cada hablante ("Hablante A" -> "Laura"), si se puede deducir
+    # 3) Corregir los nombres propios y la jerga con el glosario ("clip-up" -> "ClickUp")
+    transcripcion = await corregir_con_glosario(proveedor, transcripcion, config)
+
+    # 4) Ponerle nombre a cada hablante ("Hablante A" -> "Laura"), si se puede deducir
     if transcripcion.con_hablantes and config.identificar_hablantes:
         transcripcion = await ponerles_nombre(proveedor, transcripcion)
 
-    # 4) Resumir con la skill de reuniones
+    # 5) Resumir con la skill de reuniones
     skills = cargar_skills(config.carpeta_skills)
     skill = skills.get(config.skill_audio) or skills.get(config.skill_por_defecto) or next(iter(skills.values()))
     aclaracion = " (separada por hablante)" if transcripcion.con_hablantes else ""
@@ -268,7 +308,7 @@ async def responder_audio(
     if transcripcion.duracion_segundos:
         texto = f"🎙️ _Audio de {duracion_legible(transcripcion.duracion_segundos)}_\n\n{texto}"
 
-    # 5) Las tareas de la reunión y el archivo para agregarlas al calendario
+    # 6) Las tareas de la reunión y el archivo para agregarlas al calendario
     tareas: list[Tarea] = []
     adjuntos: list[Adjunto] = []
     if config.extraer_tareas:
@@ -278,7 +318,7 @@ async def responder_audio(
         if calendario:
             adjuntos.append(calendario)
 
-    # 6) La transcripción completa, según AUDIO_TRANSCRIPCION (va primero: es el documento principal)
+    # 7) La transcripción completa, según AUDIO_TRANSCRIPCION (va primero: es el documento principal)
     if config.audio_transcripcion == "mensaje":
         texto += f"\n\n*Transcripción:*\n{transcripcion.texto_con_tiempos or transcripcion.texto}"
     elif config.audio_transcripcion == "docx":

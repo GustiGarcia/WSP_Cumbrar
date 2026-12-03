@@ -44,7 +44,7 @@ def transcripcion_falsa(monkeypatch, por_bloque, orden=None):
     """Reemplaza la transcripción: cada bloque devuelve lo que diga por_bloque[indice]."""
     llamadas = []
 
-    async def falsa(api_key, modelo, datos, extension):
+    async def falsa(api_key, modelo, datos, extension, terminos=None):
         indice = int(datos.decode())
         llamadas.append(indice)
         if orden is not None:
@@ -104,11 +104,11 @@ def preparar(monkeypatch, con_ffmpeg=True, parte_bien=True):
             raise partir_audio.ErrorFfmpeg("ffmpeg falló")
         return [Bloque(0, b"a"), Bloque(segundos, b"b")]
 
-    async def transcribir_falso(api_key, modelo, datos, extension):
+    async def transcribir_falso(api_key, modelo, datos, extension, terminos=None):
         hechos["entero"] = True
         return Transcripcion("entero", False, 600.0)
 
-    async def en_bloques_falso(api_key, modelo, bloques, extension, en_paralelo=3):
+    async def en_bloques_falso(api_key, modelo, bloques, extension, en_paralelo=3, terminos=None):
         hechos["bloques"] = len(bloques)
         return Transcripcion("partido", True, 600.0, por_bloques=True)
 

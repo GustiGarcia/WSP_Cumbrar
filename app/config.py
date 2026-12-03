@@ -73,6 +73,8 @@ class Configuracion(BaseSettings):
     audio_partir_desde_segundos: int = 360    # 0 = nunca partir
     audio_bloque_segundos: int = 240          # cuánto dura cada bloque
     audio_bloques_en_paralelo: int = 4        # cuántos bloques se transcriben a la vez
+    # Palabras propias (clientes, herramientas, jerga) para que la transcripción las acierte.
+    archivo_glosario: str = "data/glosario.txt"
     identificar_hablantes: bool = True                        # "Hablante A" -> el nombre real, si se deduce
     extraer_tareas: bool = True                               # tareas de la reunión + links para agendarlas
     # true agrega también el .ics como archivo. WhatsApp lo muestra como un texto en el

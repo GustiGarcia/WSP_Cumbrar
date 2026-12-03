@@ -1,0 +1,33 @@
+# Palabras propias que la transcripción tiene que acertar: nombres de clientes,
+# herramientas, personas del equipo y jerga de la consultora.
+#
+# Copiar este archivo como data/glosario.txt y completarlo.
+# (glosario.txt NO se sube a git: puede tener nombres de clientes)
+#
+# - Un término por línea. Lo que va después de # es un comentario.
+# - Escribilos como querés que aparezcan ("ClickUp", no "clickup").
+# - Los cambios se toman solos, sin reiniciar el servidor.
+# - Hasta 100 términos: poné los que de verdad se confunden, no todo el diccionario.
+
+# --- La consultora y su gente ---
+DuE Consultora
+# Nombre Apellido        # una línea por persona del equipo
+
+# --- Clientes ---
+Acomat
+Florena
+
+# --- Herramientas que se nombran en las reuniones ---
+ClickUp
+WhatsApp
+ngrok
+Meta
+OpenAI
+Gemini
+
+# --- Jerga del rubro ---
+SEO
+CRO
+landing
+pauta
+onboarding

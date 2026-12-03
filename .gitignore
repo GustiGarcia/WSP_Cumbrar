@@ -22,3 +22,6 @@ registro/
 # pueden tener el contenido de reuniones reales. Los ejemplos van en docs/ejemplos/.
 /acta_*.docx
 /prueba_*.docx
+
+# Glosario real (puede tener nombres de clientes)
+data/glosario.txt

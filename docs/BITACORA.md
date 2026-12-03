@@ -279,6 +279,21 @@ Y un tercero, que cambió la decisión de fondo:
 - Ajuste a partir de la prueba: en los cortes el modelo devolvió una etiqueta rara (`Hablante @`) para un pedazo
   de frase suelto; ahora esas etiquetas se descartan y la frase va sin hablante.
 
+### 03/12/2026: Transcripción más legible y glosario de términos
+
+A partir del acta de una reunión real de 11 min: el texto quedaba picado y los nombres propios mal escritos.
+
+- **Interrupciones:** 48 de 90 intervenciones tenían menos de 45 caracteres, porque las muletillas de los demás
+  cortaban al que hablaba. Ahora esas intervenciones cortas se meten entre corchetes dentro del párrafo.
+  Aplicado sobre esa misma transcripción: **de 90 intervenciones a 20**, y de 52 líneas muy cortas a 3.
+- **Glosario** (`app/glosario.py`, `data/glosario.txt`): lista de clientes, herramientas y jerga.
+  - Se manda como `keywords` en la transcripción, pero **el modelo con hablantes no lo acepta**
+    (probado: responde 400). El código lo detecta, transcribe sin glosario y lo avisa en el log.
+  - Por eso la corrección real se hace después: la IA devuelve el mapa `{"a Comat": "Acomat"}` y el reemplazo
+    se hace en Python (más barato que pedir el texto corregido, y no puede reescribir la reunión).
+  - **Prueba real:** "a Comat" → "Acomat" en 1,8 s. También corrige diferencias de mayúsculas.
+- 364 tests.
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---

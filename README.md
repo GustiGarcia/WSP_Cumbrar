@@ -429,6 +429,27 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 | `mensaje` | La transcripción pegada debajo del resumen (en varios mensajes si es larga) |
 | `no` | Solo el resumen |
 
+**Transcripción más legible.** Con un solo micrófono, un "sí, sí" corta en varios pedazos a quien está
+hablando. Si entre dos tramos de la misma persona hay una intervención corta de otra, esa intervención se mete
+entre corchetes dentro del párrafo y el texto sigue de corrido:
+
+```
+Hablante D: Sí, está [Hablante C: un poquito más.] la parte [Hablante A: Bueno, bueno.] de control,
+```
+
+No se borra nada: queda quién dijo cada cosa. En una reunión real de 11 minutos, la transcripción pasó de
+**90 intervenciones a 20**.
+
+**Glosario** (`data/glosario.txt`, modelo en `data/glosario.example.txt`). Los nombres propios y la jerga son lo
+que peor transcribe cualquier modelo: en una prueba, "ClickUp" salió "clip-up" y "Acomat" salió "a Comat". El
+glosario es una lista de términos (clientes, herramientas, gente del equipo) que se edita sin tocar código.
+
+Se usa de dos formas. Primero se manda en el pedido de transcripción; **el modelo que separa voces
+(`gpt-4o-transcribe-diarize`) no lo acepta** (probado el 03/12/2026: responde 400), así que en ese caso se
+transcribe sin él y se avisa en el log. Y después, siempre, se corrigen los términos sobre la transcripción: la
+IA devuelve el mapa de errores (`{"a Comat": "Acomat"}`) y el reemplazo se hace en Python, así no puede
+reescribir la reunión. Es una consulta corta: ~2 s.
+
 **Audios largos.** Transcribir una reunión entera es lento, así que desde 6 minutos el bot la parte en bloques
 y los transcribe en paralelo (`app/partir_audio.py`, con ffmpeg, que viene en la imagen de Docker).
 

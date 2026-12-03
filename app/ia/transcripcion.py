@@ -43,6 +43,10 @@ EXTENSION_POR_MIME = {
 }
 EXTENSIONES_ACEPTADAS = {"ogg", "mp3", "m4a", "mp4", "wav", "webm", "flac", "mpga", "mpeg"}
 
+# Una intervención de hasta estos caracteres, metida entre dos tramos de otra persona,
+# se trata como una muletilla ("sí, sí", "mm-hmm") y no corta el párrafo de quien habla.
+MAXIMO_INTERRUPCION = 45
+
 # Letras para las etiquetas de hablante cuando el audio se parte en bloques
 # (cada bloque trae sus propias A, B, C... y hay que distinguirlas).
 LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -99,6 +103,49 @@ def extension_del_audio(mime: str, nombre_archivo: str = "") -> str:
     raise FormatoNoSoportado(f"Formato de audio no soportado: {mime or nombre_archivo or 'desconocido'}")
 
 
+def fusionar_interrupciones(segmentos: list[Segmento],
+                            maximo: int = MAXIMO_INTERRUPCION) -> list[Segmento]:
+    """
+    Junta lo que dijo una persona cuando otra la interrumpió con una muletilla.
+
+    En una reunión con un solo micrófono, un "sí, sí" o un "mm-hmm" corta en varios
+    pedazos a quien está hablando, y la transcripción queda así:
+
+        Hablante D: Sí, está
+        Hablante C: un poquito más.
+        Hablante D: la parte
+        Hablante D: de control,
+
+    Lo que hacemos: si entre dos tramos de la MISMA persona hay una intervención
+    corta de otra, esa intervención se mete entre corchetes dentro del párrafo
+    (no se borra: queda claro quién la dijo) y el párrafo sigue de corrido:
+
+        Hablante D: Sí, está [Hablante C: un poquito más.] la parte de control,
+    """
+    resultado: list[Segmento] = []
+    for indice, segmento in enumerate(segmentos):
+        texto = (segmento.texto or "").strip()
+        if not texto:
+            continue
+
+        anterior = resultado[-1] if resultado else None
+        siguiente = segmentos[indice + 1] if indice + 1 < len(segmentos) else None
+        es_interrupcion = (
+            anterior is not None and siguiente is not None
+            and len(texto) <= maximo
+            and segmento.hablante and anterior.hablante
+            and anterior.hablante != segmento.hablante
+            and anterior.hablante == siguiente.hablante
+        )
+        if es_interrupcion:
+            quien = f"Hablante {segmento.hablante}"
+            resultado[-1] = Segmento(anterior.inicio, f"{anterior.texto} [{quien}: {texto}]",
+                                     anterior.hablante)
+        else:
+            resultado.append(Segmento(segmento.inicio, texto, segmento.hablante))
+    return resultado
+
+
 def unir_por_hablante(segmentos: list[Segmento], con_tiempos: bool = False) -> str:
     """
     Une los segmentos seguidos del mismo hablante en un solo párrafo:
@@ -126,17 +173,18 @@ def unir_por_hablante(segmentos: list[Segmento], con_tiempos: bool = False) -> s
 
 
 def armar_transcripcion(segmentos: list[Segmento], duracion: float, modelo: str,
-                        por_bloques: bool = False) -> Transcripcion:
+                        por_bloques: bool = False, fusionar: bool = True) -> Transcripcion:
     """Arma la Transcripcion (texto plano y texto con tiempos) a partir de los segmentos."""
     con_hablantes = any(s.hablante for s in segmentos)
+    legibles = fusionar_interrupciones(segmentos) if fusionar else segmentos
     return Transcripcion(
-        texto=unir_por_hablante(segmentos),
+        texto=unir_por_hablante(legibles),
         con_hablantes=con_hablantes,
         duracion_segundos=duracion,
-        texto_con_tiempos=unir_por_hablante(segmentos, con_tiempos=True),
+        texto_con_tiempos=unir_por_hablante(legibles, con_tiempos=True),
         modelo=modelo,
         por_bloques=por_bloques,
-        segmentos=segmentos,
+        segmentos=segmentos,      # los originales, sin tocar
     )
 
 
@@ -159,23 +207,40 @@ def _segmentos_de(respuesta) -> list[Segmento]:
     ]
 
 
-async def transcribir_segmentos(api_key: str, modelo: str, audio: bytes,
-                                extension: str) -> tuple[list[Segmento], float]:
+async def _pedir_transcripcion(cliente, modelo: str, archivo, con_hablantes: bool,
+                               terminos: list[str] | None):
+    """Un pedido a la API, con o sin separación de voces y con o sin glosario."""
+    extra = {}
+    if terminos:
+        extra["keywords"] = list(terminos)      # palabras propias: nombres, herramientas, jerga
+    if con_hablantes:
+        # chunking_strategy="auto" es obligatorio para audios de más de 30 s.
+        extra |= {"response_format": "diarized_json", "chunking_strategy": "auto"}
+    return await cliente.audio.transcriptions.create(model=modelo, file=archivo, **extra)
+
+
+async def transcribir_segmentos(api_key: str, modelo: str, audio: bytes, extension: str,
+                                terminos: list[str] | None = None) -> tuple[list[Segmento], float]:
     """
     Transcribe un audio y devuelve (segmentos, duración en segundos).
     Si el modelo no separa voces, devuelve un único segmento sin hablante.
+
+    terminos: glosario de palabras propias (ver app/glosario.py). Si el modelo no
+    acepta el glosario, se reintenta sin él en vez de quedarse sin transcripción.
     """
     cliente = AsyncOpenAI(api_key=api_key)
     archivo = (f"audio.{extension}", audio)
 
     try:
-        # 1) Con hablantes. chunking_strategy="auto" es obligatorio para audios de más de 30 s.
-        respuesta = await cliente.audio.transcriptions.create(
-            model=modelo,
-            file=archivo,
-            response_format="diarized_json",
-            chunking_strategy="auto",
-        )
+        try:
+            respuesta = await _pedir_transcripcion(cliente, modelo, archivo, True, terminos)
+        except openai.BadRequestError:
+            if not terminos:
+                raise
+            log.warning("El modelo %s no aceptó el glosario: transcribo sin él", modelo)
+            terminos = None
+            respuesta = await _pedir_transcripcion(cliente, modelo, archivo, True, None)
+
         duracion = float(getattr(respuesta, "duration", 0) or 0)
         segmentos = _segmentos_de(respuesta)
         if segmentos:
@@ -190,7 +255,7 @@ async def transcribir_segmentos(api_key: str, modelo: str, audio: bytes,
         log.warning("Transcripción con hablantes no disponible (%s): pido la simple", error.message)
 
     try:
-        respuesta = await cliente.audio.transcriptions.create(model=modelo, file=archivo)
+        respuesta = await _pedir_transcripcion(cliente, modelo, archivo, False, terminos)
     except openai.RateLimitError as error:
         raise ErrorCuotaIA(str(error)) from error
 
@@ -206,9 +271,10 @@ async def transcribir_segmentos(api_key: str, modelo: str, audio: bytes,
     return ([Segmento(0.0, texto)] if texto else []), duracion
 
 
-async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str) -> Transcripcion:
+async def transcribir(api_key: str, modelo: str, audio: bytes, extension: str,
+                      terminos: list[str] | None = None) -> Transcripcion:
     """Transcribe el audio entero, de una sola vez."""
-    segmentos, duracion = await transcribir_segmentos(api_key, modelo, audio, extension)
+    segmentos, duracion = await transcribir_segmentos(api_key, modelo, audio, extension, terminos)
     return armar_transcripcion(segmentos, duracion, modelo)
 
 
@@ -228,7 +294,8 @@ def renombrar_hablantes(segmentos: list[Segmento], numero_bloque: int) -> list[S
 
 
 async def transcribir_en_bloques(api_key: str, modelo: str, bloques: list[Bloque], extension: str,
-                                 en_paralelo: int = 3) -> Transcripcion:
+                                 en_paralelo: int = 3,
+                                 terminos: list[str] | None = None) -> Transcripcion:
     """
     Transcribe los bloques en paralelo y los une en una sola transcripción.
 
@@ -242,7 +309,8 @@ async def transcribir_en_bloques(api_key: str, modelo: str, bloques: list[Bloque
 
     async def uno(numero: int, bloque: Bloque) -> tuple[list[Segmento], float]:
         async with permiso:
-            segmentos, duracion = await transcribir_segmentos(api_key, modelo, bloque.contenido, extension)
+            segmentos, duracion = await transcribir_segmentos(
+                api_key, modelo, bloque.contenido, extension, terminos)
             # Los tiempos vienen desde el inicio del bloque: les sumamos dónde empieza el bloque.
             corridos = [
                 Segmento(s.inicio + bloque.desde_segundo, s.texto, s.hablante)

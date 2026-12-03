@@ -189,7 +189,7 @@ def flujo(monkeypatch):
     async def descargar(config, media_id, tamanio_maximo):
         return b"audio", "audio/ogg"
 
-    async def transcribir_falso(api_key, modelo, datos, extension):
+    async def transcribir_falso(api_key, modelo, datos, extension, terminos=None):
         return Transcripcion("Hablante A: soy Laura\nHablante B: soy Martín", True, 125.0,
                              texto_con_tiempos="[00:00] Hablante A: soy Laura\n[01:05] Hablante B: soy Martín",
                              modelo="modelo-x")
@@ -268,7 +268,7 @@ def test_archivo_de_transcripcion_con_encabezado():
 def test_si_el_modelo_principal_no_existe_usa_el_de_respaldo(monkeypatch):
     usados = []
 
-    async def transcribir_falso(api_key, modelo, datos, extension):
+    async def transcribir_falso(api_key, modelo, datos, extension, terminos=None):
         usados.append(modelo)
         if modelo == "viejo":
             pedido = httpx.Request("POST", "https://api.openai.com/v1/audio/transcriptions")
