@@ -27,6 +27,8 @@ COMANDOS_NOMBRES = {"/nombres", "/nombre", "/hablantes"}
 COMANDOS_USO = {"/uso", "/consumo", "/gasto"}
 # /mandar también: necesita la lista de autorizados y la conversación.
 COMANDOS_MANDAR = {"/mandar", "/enviar", "/pasale", "/reenviar"}
+# /planilla sí usa la IA (cuenta para el tope): arma un Excel en el procesador.
+COMANDOS_PLANILLA = {"/planilla", "/excel", "/tabla"}
 MENSAJE_NUEVO = "🧹 Listo, empezamos de cero. ¿En qué te ayudo? (/ayuda para ver los comandos)"
 
 
@@ -56,6 +58,7 @@ def texto_ayuda(skills: dict[str, Skill]) -> str:
         "/nuevo — Empezar una conversación nueva (olvida lo anterior)",
         "/uso — Ver cuántas consultas y tokens se gastaron hoy",
         "/nombres A=Laura, B=Martín — Rehacer el acta del último audio con los nombres de cada hablante",
+        "/planilla <qué> — Armarte un Excel (objetivos, plan de contenidos, tareas...). Solo, pasa a Excel mi última respuesta",
         "/mandar <nombre> — Reenviarle mi última respuesta a otra persona de la lista (te pido confirmación antes)",
         "",
         "También podés escribir sin comando y elijo la skill automáticamente. "
@@ -86,6 +89,10 @@ def buscar_por_comando(texto: str, skills: dict[str, Skill]) -> Eleccion | None:
     if comando in COMANDOS_USO:
         # Sin respuesta_directa: la arma el procesador con el registro de uso.
         return Eleccion(None, "", "uso")
+
+    if comando in COMANDOS_PLANILLA:
+        # La consulta es qué planilla armar (puede venir vacía: la última respuesta).
+        return Eleccion(None, consulta, "planilla")
 
     if comando in COMANDOS_MANDAR:
         # La consulta es a quién mandárselo. El procesador prepara el envío y

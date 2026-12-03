@@ -237,6 +237,16 @@ Solo si se quiere importar las tareas en la computadora. Hay que poner `TAREAS_A
 | 6.2 | Abrirlo en el **teléfono** | WhatsApp lo muestra como un texto: **es el problema conocido**, y por eso existen los links |
 | 6.3 | Pasarlo a la computadora y hacer Google Calendar → Importar | Los eventos entran bien |
 
+### Planillas de Excel (`/planilla`)
+
+| # | Prueba | Tiene que pasar |
+|---|---|---|
+| 7.1 | `/planilla objetivos del trimestre para Acomat, con indicador y meta` | En ~10 s: un mensaje con el título y la cantidad de filas, y un archivo `.xlsx` |
+| 7.2 | Abrir el Excel | Encabezado en negrita con filtros, la primera fila queda fija al bajar, fechas como fechas |
+| 7.3 | `/planilla agregale una columna de presupuesto` | La **misma** planilla con una columna más (no una nueva desde cero) |
+| 7.4 | Pedir algo con `/plan` y después mandar `/planilla` solo | Pasa a Excel esa última respuesta |
+| 7.5 | `/planilla` solo, sin haber hablado antes | Explica cómo usarlo, sin consultar a la IA |
+
 ---
 
 ## 9. Qué anotar de cada prueba

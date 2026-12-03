@@ -470,6 +470,21 @@ la IA, así que es instantáneo y no gasta.
 - El último audio de cada persona se recuerda 6 horas, solo en memoria (`app/ultimo_audio.py`). El audio en sí
   nunca se guarda: solo el texto.
 
+**`/planilla`: un Excel con lo que pidas.** `/planilla objetivos del trimestre para Acomat, con indicador y meta`
+o `/planilla plan de contenidos de diciembre` devuelven un `.xlsx` listo para usar (ejemplo:
+[docs/ejemplos/planilla_objetivos_ejemplo.xlsx](docs/ejemplos/planilla_objetivos_ejemplo.xlsx)). También responde
+a `/excel` y `/tabla`.
+
+- **La IA no arma el archivo:** devuelve solo los datos en JSON (título, hojas, columnas y filas). El bot los
+  valida (hasta 5 hojas, 500 filas y 20 columnas) y arma el Excel con openpyxl (`app/planillas.py`): encabezado
+  en negrita, filtros, primera fila fija, ancho de columnas, fechas como fechas, números y porcentajes como números.
+- **Sin fórmulas:** una celda que empieza con `=` se guarda como texto. Así un dato raro no se convierte en una
+  fórmula que se ejecuta al abrir el archivo.
+- **Solo, `/planilla`** pasa a Excel la última respuesta del bot (por ejemplo, un plan de campaña).
+- **Se puede ir corrigiendo:** `/planilla agregale una columna de presupuesto` recibe la planilla anterior y la
+  devuelve modificada. La última planilla de cada persona se recuerda 6 horas, solo en memoria.
+- Usa la IA (sin búsqueda web), así que cuenta para el tope diario. En la prueba real tardó 6,5 s y 3,5 s el cambio.
+
 **Audios largos.** Transcribir una reunión entera es lento, así que desde 6 minutos el bot la parte en bloques
 y los transcribe en paralelo (`app/partir_audio.py`, con ffmpeg, que viene en la imagen de Docker).
 

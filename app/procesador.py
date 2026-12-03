@@ -33,7 +33,8 @@ from app.memoria import MemoriaConversaciones, MemoriaEnDisco
 from app.enrutador import elegir_skill, es_comando_libre
 from app.imagenes import responder_imagen
 from app.pdf import responder_pdf
-from app.skills import cargar_skills
+from app.planillas import responder_planilla
+from app.skills import cargar_skills, leer_ficha
 from app.tareas import tareas_y_archivo, texto_tareas
 from app.uso import ProveedorContado, RegistroUso, costo_estimado, texto_resumen
 from app.whatsapp_client import enviar_documento, enviar_texto
@@ -237,6 +238,11 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
         return respuesta_de_uso(config, numero)
     if eleccion.como == "nombres":
         return rehacer_con_nombres(eleccion.consulta, numero, config)
+    if eleccion.como == "planilla":
+        texto_planilla, archivo = await responder_planilla(
+            eleccion.consulta, numero, ultima_respuesta(config, numero), proveedor,
+            ficha=leer_ficha(config.archivo_ficha))
+        return Respuesta(texto_planilla, [archivo] if archivo else [], consumo=Consumo("texto", "planilla"))
     if eleccion.como == "mandar":
         return preparar_reenvio(eleccion.consulta, config, numero, nombre_quien_manda)
     if eleccion.respuesta_directa:

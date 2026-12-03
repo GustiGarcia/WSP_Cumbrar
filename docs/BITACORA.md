@@ -318,6 +318,19 @@ A partir del acta de una reunión real de 11 min: el texto quedaba picado y los 
 - De paso: el modelo que separa voces rechaza el glosario en cada pedido; ahora se recuerda y no se gasta un
   pedido fallido por transcripción (ni uno por bloque en los audios largos). 384 tests.
 
+### 03/12/2026: /planilla (Excel)
+
+- Pedido: que objetivos o reuniones salgan en Excel o Sheets. Se empezó por Excel (un archivo por WhatsApp, sin
+  cuentas de Google); Sheets queda para después si hace falta editar entre varios.
+- **`/planilla <qué>`** (también `/excel`, `/tabla`): la IA devuelve los datos en JSON y el bot arma el `.xlsx`
+  con openpyxl (`app/planillas.py`). Solo, pasa a Excel la última respuesta. Con un segundo pedido corrige la
+  planilla anterior ("agregale una columna...").
+- Decisión: la IA no genera el archivo ni fórmulas. Se validan límites (5 hojas, 500 filas, 20 columnas) y las
+  celdas que empiezan con `=` quedan como texto.
+- **Prueba real:** "objetivos del trimestre para Acomat, con indicador y meta" → 4 objetivos con trimestre,
+  indicador, meta, responsable y fecha, en 6,5 s. "agregale una columna de presupuesto estimado" → la misma
+  planilla con la columna nueva, en 3,5 s. Ejemplo en `docs/ejemplos/planilla_objetivos_ejemplo.xlsx`. 399 tests.
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---
