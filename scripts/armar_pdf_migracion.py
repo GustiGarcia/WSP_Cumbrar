@@ -99,7 +99,7 @@ def contenido():
         ["Documento", "Plan de migración, con las opciones y una recomendación para cada decisión"],
         ["Para", "Gerardo Biondolillo (decisiones) y Enzo Rojas (técnico)"],
         ["De", "Gustavo Garcia — práctica profesionalizante, Tecnicatura en Desarrollo de Software (IES 9-023)"],
-        ["Fecha", "26 de noviembre de 2026"],
+        ["Fecha", "3 de diciembre de 2026"],
         ["Estado del bot", "Funcionando y probado de punta a punta con un número real"],
     ], [4 * cm, 12 * cm], encabezado=False))
 
@@ -115,13 +115,16 @@ def contenido():
         "Responde consultas por WhatsApp, solo a las personas autorizadas.",
         "Arma perfiles de empresas y análisis de competencia <b>con las fuentes reales</b> de cada dato.",
         "Escribe textos de campaña, posts y planes de marketing, con instrucciones propias de la consultora.",
-        "Transcribe audios de reuniones separando quién habló, y devuelve un <b>acta en Word</b> editable.",
+        "Transcribe audios de reuniones separando quién habló, y devuelve un <b>acta en Word</b> con el "
+        "logo de la consultora. Las reuniones largas se parten en bloques y se procesan en paralelo.",
         "Saca las tareas de la reunión y manda un link para agendarlas.",
-        "Lee PDFs citando la página de cada dato, y mira fotos (un pizarrón, una factura, una captura).",
+        "Lee PDFs citando la página de cada dato, incluso escaneados, y mira fotos (un pizarrón, una "
+        "factura, una captura).",
+        "<b>No manda nada a nadie sin confirmación</b>: prepara la acción y espera un “sí”.",
         "Lleva el registro de cuánto gasta cada persona, con tope diario configurable.",
     ]))
     c.append(parrafo(
-        "288 pruebas automáticas, documentación completa y un registro de todas las decisiones. "
+        "336 pruebas automáticas, documentación completa y un registro de todas las decisiones. "
         "El detalle técnico está en el repositorio del proyecto.", CHICO))
 
     c.append(PageBreak())
@@ -243,18 +246,24 @@ def contenido():
         ["Respuestas con IA, habilidades múltiples, memoria de conversación", "Listo y probado"],
         ["Audios: transcripción con hablantes, resumen y acta en Word", "Listo y probado"],
         ["Tareas de la reunión con link al calendario", "Listo y probado"],
-        ["PDFs e imágenes", "Listo y probado"],
+        ["PDFs (también escaneados) e imágenes", "Listo y probado"],
         ["Registro de uso, costo y tope diario por persona", "Listo y probado"],
-        ["Docker, 288 pruebas automáticas, documentación", "Listo"],
+        ["Confirmación antes de enviar algo a otra persona", "Listo"],
+        ["Acta en Word con el logo de la consultora", "Listo y probado"],
+        ["Reuniones largas en bloques paralelos", "Listo y probado"],
+        ["Docker, 336 pruebas automáticas, documentación", "Listo"],
         ["<b>Verificación de firma del webhook</b>", "Programado y probado, <b>falta activarlo</b>: necesita una clave de Meta"],
+        ["<b>Avisar cuando WhatsApp no entrega un mensaje</b>", "Sin programar: hoy el bot no se entera"],
+        ["Plantilla de Meta para escribir a quien no habló con el bot en 24 h", "Trámite con Meta, sin hacer"],
+        ["Audios de más de 25 MB", "Falta un paso: ya se parten, pero se rechazan antes de partirlos"],
         ["Lista de autorizados en una planilla de Google", "Sin programar (hoy es un archivo de texto)"],
-        ["Audios de más de 25 MB (reuniones de más de una hora)", "Sin programar: habría que cortar el audio en partes"],
         ["Crear el evento en el calendario solo, sin tocar el link", "Sin programar: necesita una cuenta de servicio de Google"],
     ], [9.5 * cm, 6.5 * cm]))
     c.append(parrafo(
-        "Nada de lo que falta impide usar el bot hoy. Lo único que yo haría antes de abrirlo a las 9 "
-        "personas es <b>activar la verificación de firma</b>: sin eso, cualquiera que adivine la "
-        "dirección del webhook puede hacerle gastar consultas.", NORMAL))
+        "Nada de lo que falta impide usar el bot hoy. Antes de abrirlo a las 9 personas yo haría dos "
+        "cosas: <b>activar la verificación de firma</b> (sin eso, cualquiera que adivine la dirección "
+        "del webhook puede hacerle gastar consultas) y <b>que avise cuando WhatsApp no entrega un "
+        "mensaje</b>, porque hoy esos fallos pasan en silencio.", NORMAL))
 
     # ---------- 5. Riesgos ----------
     c.append(parrafo("5. Riesgos", H1))
@@ -290,25 +299,29 @@ def contenido():
         "comentarios del código: conviene reemplazarlo por uno inventado antes de publicarlo.", NORMAL))
 
     # ---------- 7. Checklist ----------
-    c.append(parrafo("7. Para cerrar la entrega", H1))
-    c.append(parrafo("La entrega está completa cuando estas cinco preguntas tienen respuesta escrita:", NORMAL))
-    c.extend(casillas([
+    # Va entera en la misma página (KeepTogether): si se corta, el cierre queda
+    # solo en una hoja aparte.
+    cierre = []
+    cierre.append(parrafo("7. Para cerrar la entrega", H1))
+    cierre.append(parrafo("La entrega está completa cuando estas cinco preguntas tienen respuesta escrita:", NORMAL))
+    cierre.extend(casillas([
         "Qué hace el asistente y qué <b>no</b> hace.",
         "Cuánto cuesta por mes y quién lo paga.",
         "Cómo se levanta, cómo se apaga y dónde corre.",
         "Cómo se agrega una persona y cómo se agrega una habilidad, sin programar.",
         "A quién se llama si se cae.",
     ]))
-    c.append(Spacer(1, 0.3 * cm))
-    c.append(parrafo(
+    cierre.append(Spacer(1, 0.3 * cm))
+    cierre.append(parrafo(
         "Las cinco ya están contestadas en la documentación del proyecto: la guía de uso para las 9 "
         "personas, la guía para levantarlo desde cero, los comandos del día a día y el registro de "
         "decisiones. Lo que falta es que alguien de la consultora las tenga y sepa que las tiene.",
         NORMAL))
-    c.append(Spacer(1, 0.5 * cm))
-    c.append(parrafo(
+    cierre.append(Spacer(1, 0.5 * cm))
+    cierre.append(parrafo(
         "<b>El siguiente paso es una reunión de una hora con las seis decisiones de la sección 2.</b> "
         "Todo lo demás sale de ahí.", RECUADRO))
+    c.append(KeepTogether(cierre))
     return c
 
 

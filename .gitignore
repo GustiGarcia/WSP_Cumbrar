@@ -17,3 +17,8 @@ __pycache__/
 
 # Registro de uso (datos de consumo por persona)
 registro/
+
+# Actas y pruebas sueltas en la raíz (descargadas de WhatsApp o generadas a mano):
+# pueden tener el contenido de reuniones reales. Los ejemplos van en docs/ejemplos/.
+/acta_*.docx
+/prueba_*.docx

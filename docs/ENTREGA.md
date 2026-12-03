@@ -116,10 +116,15 @@ Media jornada de trabajo, y es lo único de código que falta.
 | Respuestas con IA, varias skills, enrutador, memoria | Listo y probado |
 | Audios: transcripción, nombres de los hablantes, resumen, acta en Word | Listo y probado |
 | Tareas de la reunión con link al calendario | Listo y probado |
-| PDFs e imágenes | Listo y probado |
+| PDFs (también escaneados) e imágenes | Listo y probado |
 | Registro de uso, costo y tope diario por persona | Listo y probado |
-| Docker, tests (288), documentación | Listo |
+| Confirmar antes de actuar (`/mandar`) | Listo; **el reenvío no llegó en la prueba real** (ventana de 24 h de Meta, ver abajo) |
+| Acta en Word con el logo de DuE | Listo y probado |
+| Audios largos partidos en bloques, en paralelo | Listo y probado: una reunión de 6,6 min pasó de unos 190 s a 136 s |
+| Docker, tests (336), documentación | Listo |
 | Firma del webhook (`VERIFICAR_FIRMA`) | Programado, **sin activar** |
+| **Ver los fallos de entrega de Meta** | **Sin programar**: Meta acepta el mensaje y a veces no lo entrega; el bot ignora ese aviso |
+| **Plantilla de Meta para escribir fuera de las 24 h** | **Sin hacer**: trámite con Meta. Sin eso, `/mandar` solo llega a quien le escribió al bot hace poco |
+| Audios de más de 25 MB | **Falta un paso**: el audio ya se parte en bloques, pero la descarga sigue rechazando lo que pasa de 25 MB |
 | Autorizados en Google Sheets | **Sin programar** (hoy es un archivo) |
-| Audios de más de 25 MB (reuniones de más de una hora) | **Sin programar**: habría que cortar el audio en partes |
 | Crear el evento en el calendario **solo**, sin tocar el link | **Sin programar**: necesita la API de Google Calendar, una cuenta de servicio y decidir de quién es el calendario |

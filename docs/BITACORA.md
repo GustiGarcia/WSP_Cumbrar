@@ -610,12 +610,28 @@ las preguntas probables con su respuesta. Lo que queda es practicarlo.
 
 ## 7. Próximas etapas técnicas
 
-Lo hecho está en el registro de trabajo (sección 2). Lo que queda:
+Lo hecho está en el registro de trabajo (sección 2). Lo que queda, revisado el 03/12/2026:
 
 | Prioridad | Qué | Por qué |
 |---|---|---|
-| Media | **Audios de más de 25 MB** | Una reunión de una hora en buena calidad no entra. Habría que cortarla con ffmpeg, que suma peso a la imagen de Docker |
-| Media | **Google Calendar con cuenta de servicio** | Que el evento se cree solo, sin tocar el link. Necesita decidir de quién es el calendario |
+| Alta | **Ver los fallos de entrega de Meta** | En la prueba de `/mandar` el log dijo `REENVIADO` y al compañero no le llegó nada. Meta acepta el pedido y el fallo llega después como aviso de estado (`failed`), que el bot hoy **descarta en silencio**. Afecta a cualquier mensaje, no solo al reenvío |
+| Alta | **Subir el tope de 25 MB cuando hay ffmpeg** | El audio ya se parte en bloques (`app/partir_audio.py`), pero `descargar_media` sigue rechazando todo lo que pasa de 25 MB **antes** de partirlo. Con ffmpeg disponible, el tope podría ser el de WhatsApp para documentos (100 MB) |
+| Media | **Plantilla de Meta para fuera de las 24 h** | WhatsApp solo deja mandar mensajes libres a quien te escribió en las últimas 24 horas. Para reenviarle algo a cualquiera hace falta una plantilla aprobada por Meta. Es un trámite, no código |
+| Media | **Unificar hablantes entre bloques** | Al partir el audio, cada bloque etiqueta sus voces por separado (A, B / A2, B2): la misma persona puede quedar con dos etiquetas. Hoy el acta lo aclara |
+| Media | **Nombres cuando nadie se presenta** | En una reunión de 11 min los 5 hablantes quedaron como A a E. Se podría aceptar los participantes en la leyenda del audio, o preguntarlos después de transcribir |
+| Media | **Google Calendar con cuenta de servicio** | Que el evento se cree solo, sin tocar el link. Necesita decidir de quién es el calendario. Ya puede usar el mecanismo de confirmación |
 | Media | **Lista de autorizados en Google Sheets** | Para que la consultora dé altas y bajas sin tocar un archivo |
 | Baja | **Reintento de envío a Meta** | Si falla el envío de un mensaje, hoy se pierde |
 | Baja | **Respaldo del registro de uso** | Es un archivo SQLite en la PC; si se pierde, se pierde el historial de consumo |
+
+### Para probar por WhatsApp
+
+- [ ] `/mandar` a alguien que **sí** le haya escrito al bot en las últimas 24 horas (pruebas 2.6 a 2.12 de
+      [COMANDOS.md](COMANDOS.md)). Así se separa si el problema es la ventana de Meta o es el bot.
+- [ ] Un PDF escaneado (`docs/ejemplos/remito_escaneado.pdf`).
+- [ ] Un audio de más de 6 minutos, para ver el aviso de cuánto va a tardar y el tiempo real.
+
+### Documentos que hay que regenerar cuando cambia algo
+
+- `docs/Migracion-a-la-consultora.pdf` sale de `scripts/armar_pdf_migracion.py`: el texto está en el script.
+- `plantillas/acta.docx` sale de `scripts/armar_plantilla_acta.py`.
