@@ -178,7 +178,7 @@ async def responder_pdf(
         log.warning("PDF ilegible (%s): %s", mensaje.nombre_archivo or "sin nombre", error)
         return Respuesta(MENSAJE_ILEGIBLE)
 
-    skills = cargar_skills(config.carpeta_skills)
+    skills = cargar_skills(config.carpeta_skills, config.archivo_ficha)
     skill = skills.get(config.skill_documento) or skills.get(config.skill_por_defecto) or next(iter(skills.values()))
     pedido = mensaje.texto.strip() or CONSULTA_POR_DEFECTO
 

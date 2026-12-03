@@ -25,3 +25,6 @@ registro/
 
 # Glosario real (puede tener nombres de clientes)
 data/glosario.txt
+
+# Ficha real de la consultora (puede tener nombres de clientes)
+data/ficha_consultora.md

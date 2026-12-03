@@ -56,7 +56,7 @@ async def ciclo_de_vida(app: FastAPI):
         )
         # Si falta la carpeta o alguna skill configurada, falla al arrancar con un
         # mensaje claro. Mejor eso que enterarse al mandar el primer audio.
-        skills = cargar_skills(config.carpeta_skills)
+        skills = cargar_skills(config.carpeta_skills, config.archivo_ficha)
         configuradas = {
             "SKILL_POR_DEFECTO": config.skill_por_defecto,
             "SKILL_AUDIO": config.skill_audio,

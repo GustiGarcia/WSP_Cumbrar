@@ -290,7 +290,7 @@ async def responder_audio(
         transcripcion = await ponerles_nombre(proveedor, transcripcion)
 
     # 5) Resumir con la skill de reuniones
-    skills = cargar_skills(config.carpeta_skills)
+    skills = cargar_skills(config.carpeta_skills, config.archivo_ficha)
     skill = skills.get(config.skill_audio) or skills.get(config.skill_por_defecto) or next(iter(skills.values()))
     aclaracion = " (separada por hablante)" if transcripcion.con_hablantes else ""
     consulta = f"Transcripción de una reunión grabada en audio{aclaracion}:\n\n{transcripcion.texto}"

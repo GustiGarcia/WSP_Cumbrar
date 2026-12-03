@@ -305,6 +305,15 @@ catálogo de DuE: `competitive-brief`, `draft-content` y `campaign-plan` de *ant
 (licencia Apache-2.0) y `copywriting` de *coreyhaines31/marketingskills* (licencia MIT). El origen figura en el
 campo `origen:` de cada archivo.
 
+**Ficha de la consultora** (`data/ficha_consultora.md`, modelo en `data/ficha_consultora.example.md`): qué hace
+DuE, servicios, clientes, equipo y tono. Se suma al final de las instrucciones de **todas** las skills, así las
+respuestas tienen contexto propio. Los comentarios `<!-- -->` del archivo no se le mandan a la IA, y la ficha se
+corta en 4000 caracteres porque va en cada consulta. No se sube a git (puede tener nombres de clientes).
+
+**Lista de comandos automática:** en las instrucciones de una skill, `{{SKILLS_DISPONIBLES}}` se reemplaza por la
+lista real de comandos. La skill `general` la usa para contar qué sabe hacer el bot: si se agrega una skill, ya la
+menciona sin tocar nada.
+
 **Cómo elige el bot la skill** (`app/enrutador.py`):
 
 1. `/ayuda` → lista de comandos, sin usar la IA.

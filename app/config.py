@@ -47,6 +47,7 @@ class Configuracion(BaseSettings):
     proveedor_ia: str = "gemini"               # ver app/ia/fabrica.py
     carpeta_skills: str = "skills"             # un .md por skill (ver app/skills.py)
     skill_por_defecto: str = "general"         # la que se usa si no se elige otra
+    archivo_ficha: str = "data/ficha_consultora.md"  # contexto de DuE que se suma a todas las skills
     skills_automatico: bool = True             # sin comando, la IA elige la skill
 
     # --- Memoria de conversación (por número) ---

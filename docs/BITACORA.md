@@ -294,6 +294,18 @@ A partir del acta de una reunión real de 11 min: el texto quedaba picado y los 
   - **Prueba real:** "a Comat" → "Acomat" en 1,8 s. También corrige diferencias de mayúsculas.
 - 364 tests.
 
+### 03/12/2026: El bot se presenta como el asistente de DuE
+
+- **Problema visto en los logs:** a "¿qué sabés hacer?" la skill general respondía como una IA genérica
+  ("traducir, hacer cálculos...") en vez de contar lo que hace este bot.
+- **Skill general:** se presenta como el asistente de DuE, cuenta 4 o 5 funciones con su comando, sugiere
+  `/ayuda`, y ante un saludo suelto responde corto. La lista de comandos se completa sola
+  (`{{SKILLS_DISPONIBLES}}`).
+- **Ficha de la consultora** (`data/ficha_consultora.md`): contexto de DuE que se suma a todas las skills.
+- **Prueba real:** "Hola, qie sabes hacer?" → "Soy el asistente de DuE Consultora. Puedo investigar competidores
+  (/competencia), armar perfiles de empresas (/perfil)... Escribí /ayuda para ver todos los comandos." 370 tests.
+- **Pendiente:** completar la ficha con los datos reales de la consultora.
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---

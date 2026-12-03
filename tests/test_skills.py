@@ -70,3 +70,61 @@ def test_por_defecto_una_skill_no_saca_tareas(tmp_path):
     archivo = tmp_path / "copy.md"
     archivo.write_text("---\nnombre: copy\ndescripcion: x\n---\nReglas", encoding="utf-8")
     assert leer_skill(archivo).tareas is False
+
+
+# ---------- Ficha de la consultora y lista de comandos ----------
+
+def ficha_de_prueba(tmp_path, texto):
+    archivo = tmp_path / "ficha.md"
+    archivo.write_text(texto, encoding="utf-8")
+    return str(archivo)
+
+
+def test_la_ficha_se_suma_a_todas_las_skills(tmp_path):
+    carpeta = tmp_path / "skills"
+    carpeta.mkdir()
+    escribir(carpeta, "a.md", "---\nnombre: a\n---\nReglas A")
+    escribir(carpeta, "b.md", "---\nnombre: b\n---\nReglas B")
+    ficha = ficha_de_prueba(tmp_path, "DuE hace marketing digital")
+
+    skills = cargar_skills(str(carpeta), ficha)
+
+    for skill in skills.values():
+        assert "DuE hace marketing digital" in skill.instrucciones
+        assert "Contexto: la consultora" in skill.instrucciones
+
+
+def test_sin_ficha_las_instrucciones_quedan_igual(tmp_path):
+    escribir(tmp_path, "a.md", "---\nnombre: a\n---\nReglas A")
+    assert cargar_skills(str(tmp_path), str(tmp_path / "no_existe.md"))["a"].instrucciones == "Reglas A"
+    assert cargar_skills(str(tmp_path))["a"].instrucciones == "Reglas A"
+
+
+def test_los_comentarios_de_la_ficha_no_van_a_la_ia(tmp_path):
+    from app.skills import leer_ficha
+    ficha = ficha_de_prueba(tmp_path, "# Ficha\n<!-- ayuda para quien edita -->\nDuE\n<!--\notra\nayuda\n-->\nMendoza")
+    contenido = leer_ficha(ficha)
+    assert "<!--" not in contenido and "ayuda" not in contenido
+    assert "DuE" in contenido and "Mendoza" in contenido
+
+
+def test_una_ficha_muy_larga_se_corta(tmp_path):
+    from app.skills import MAXIMO_FICHA, leer_ficha
+    assert len(leer_ficha(ficha_de_prueba(tmp_path, "x" * (MAXIMO_FICHA + 500)))) == MAXIMO_FICHA
+
+
+def test_la_marca_se_reemplaza_por_la_lista_de_comandos(tmp_path):
+    escribir(tmp_path, "general.md", "---\nnombre: general\ndescripcion: Todo\n---\nSé hacer:\n{{SKILLS_DISPONIBLES}}")
+    escribir(tmp_path, "perfil.md", "---\nnombre: perfil\ndescripcion: Perfiles de empresas\n---\nReglas")
+
+    general = cargar_skills(str(tmp_path))["general"].instrucciones
+
+    assert "{{SKILLS_DISPONIBLES}}" not in general
+    assert "- /perfil: Perfiles de empresas" in general and "- /general: Todo" in general
+
+
+def test_la_skill_general_del_proyecto_lista_los_comandos_reales():
+    general = cargar_skills("skills")["general"].instrucciones
+    assert "{{SKILLS_DISPONIBLES}}" not in general
+    assert "/perfil" in general and "/reunion" in general and "/ayuda" in general
+    assert "DuE Consultora" in general

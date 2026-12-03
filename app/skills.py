@@ -20,12 +20,17 @@ pero acá las lee nuestro bot. Para agregar una skill alcanza con crear otro
 Los archivos se leen en cada consulta, así los cambios se aplican sin reiniciar.
 """
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 SEPARADOR = "---"
+# En las instrucciones de una skill, esta marca se reemplaza por la lista de comandos.
+MARCA_SKILLS = "{{SKILLS_DISPONIBLES}}"
+# Tope de la ficha de la consultora: va en CADA consulta, así que tiene que ser corta.
+MAXIMO_FICHA = 4000
 VALORES_SI = {"si", "sí", "true", "1", "yes"}
 
 
@@ -82,10 +87,57 @@ def leer_skill(archivo: Path) -> Skill:
     )
 
 
-def cargar_skills(carpeta: str) -> dict[str, Skill]:
+def leer_ficha(ruta: str) -> str:
+    """
+    La ficha de la consultora (qué hace, servicios, clientes, tono): un Markdown que se
+    suma a las instrucciones de TODAS las skills, para que respondan con contexto propio.
+    Si no existe, se sigue sin ficha.
+    """
+    if not ruta:
+        return ""
+    archivo = Path(ruta)
+    if not archivo.is_file():
+        return ""
+    contenido = archivo.read_text(encoding="utf-8")
+    # Los comentarios <!-- ... --> son ayudas para quien edita la ficha: no van a la IA.
+    contenido = re.sub(r"<!--.*?-->", "", contenido, flags=re.S)
+    contenido = re.sub(r"\n{3,}", "\n\n", contenido).strip()
+    if len(contenido) > MAXIMO_FICHA:
+        log.warning("La ficha de la consultora tiene %d caracteres: se usan los primeros %d",
+                    len(contenido), MAXIMO_FICHA)
+        contenido = contenido[:MAXIMO_FICHA]
+    return contenido
+
+
+def lista_de_skills(skills: dict[str, "Skill"]) -> str:
+    """La lista de comandos, para que la skill general pueda contar qué sabe hacer el bot."""
+    return "\n".join(f"- {s.comando}: {s.descripcion}" for s in skills.values())
+
+
+def completar_instrucciones(skills: dict[str, "Skill"], ficha: str) -> None:
+    """
+    Completa las instrucciones de cada skill:
+    - {{SKILLS_DISPONIBLES}} se reemplaza por la lista real de comandos (así, si se
+      agrega una skill, la general ya sabe que existe sin tocar nada);
+    - si hay ficha de la consultora, se agrega al final como contexto.
+    """
+    lista = lista_de_skills(skills)
+    for skill in skills.values():
+        instrucciones = skill.instrucciones.replace(MARCA_SKILLS, lista)
+        if ficha:
+            instrucciones += (
+                "\n\n## Contexto: la consultora\n"
+                "Usalo para entender a quién respondés y de qué se habla. "
+                "No lo cites como fuente de datos externos.\n\n" + ficha
+            )
+        skill.instrucciones = instrucciones
+
+
+def cargar_skills(carpeta: str, archivo_ficha: str = "") -> dict[str, Skill]:
     """
     Lee todos los .md de la carpeta y devuelve {nombre: Skill}.
     Una skill con error no frena a las demás: se avisa en el log y se saltea.
+    archivo_ficha: la ficha de la consultora que se suma a todas (ver leer_ficha).
     """
     ruta = Path(carpeta)
     if not ruta.is_dir():
@@ -105,4 +157,5 @@ def cargar_skills(carpeta: str) -> dict[str, Skill]:
 
     if not skills:
         raise ValueError(f"No hay skills en {carpeta}")
+    completar_instrucciones(skills, leer_ficha(archivo_ficha))
     return skills

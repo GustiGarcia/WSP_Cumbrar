@@ -102,7 +102,7 @@ async def responder_imagen(
              mensaje.nombre_archivo or "sin nombre", mime, len(contenido) // 1024)
 
     # 2) Preguntarle al modelo, con la leyenda de la foto como pedido
-    skills = cargar_skills(config.carpeta_skills)
+    skills = cargar_skills(config.carpeta_skills, config.archivo_ficha)
     skill = skills.get(config.skill_imagen) or skills.get(config.skill_por_defecto) or next(iter(skills.values()))
     pedido = mensaje.texto.strip() or CONSULTA_POR_DEFECTO
 

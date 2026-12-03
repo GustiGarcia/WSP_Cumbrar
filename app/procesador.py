@@ -225,7 +225,7 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
     if not es_comando_libre(texto) and paso_el_tope(config, numero):
         return Respuesta(MENSAJE_LIMITE.format(limite=config.limite_consultas_dia))
 
-    skills = cargar_skills(config.carpeta_skills)  # se leen en cada consulta: cambios sin reiniciar
+    skills = cargar_skills(config.carpeta_skills, config.archivo_ficha)  # se leen en cada consulta: cambios sin reiniciar
     memoria = memoria_de(config)
     conversacion = memoria.obtener(numero)
 
