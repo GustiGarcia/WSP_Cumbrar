@@ -208,3 +208,18 @@ def test_el_acta_avisa_que_las_etiquetas_son_por_parte():
     assert "por partes" not in nota_hablantes(entero)
     # Con los nombres puestos no hace falta ninguna aclaración
     assert nota_hablantes(Transcripcion("x", True, 600.0, por_bloques=True, hablantes_con_nombre=True)) == ""
+
+
+# ---------- Etiquetas raras en los cortes ----------
+
+def test_una_etiqueta_rara_se_descarta():
+    from app.ia.transcripcion import etiqueta_valida
+    assert etiqueta_valida("A") == "A" and etiqueta_valida("B2") == "B2"
+    assert etiqueta_valida("Laura") == "Laura"
+    # En el corte entre bloques el modelo devolvió "@" para un pedazo de frase suelto
+    assert etiqueta_valida("@") == "" and etiqueta_valida("") == "" and etiqueta_valida(None) == ""
+
+
+def test_el_texto_sin_hablante_no_dice_Hablante():
+    from app.ia.transcripcion import unir_por_hablante
+    assert unir_por_hablante([Segmento(239.0, "pauta.", "")]) == "pauta."

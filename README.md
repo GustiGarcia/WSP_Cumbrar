@@ -413,7 +413,7 @@ Se le puede mandar al bot **una nota de voz o un archivo de audio** (MP3, M4A, O
 |---|---|
 | Nombres | `IDENTIFICAR_HABLANTES=true` reemplaza "Hablante A" por el nombre real cuando se deduce de la conversación |
 | Tamaño máximo | 25 MB (límite de OpenAI). Una nota de voz de 1 hora suele entrar |
-| Tiempo | El bot avisa al recibirlo cuánto dura el audio y cuánto va a tardar. Pruebas reales: 15 s → ~15 s; 6,6 min → ~2,3 min (partido en 2 bloques); 11 min sin partir tardaba 5,2 min |
+| Tiempo | El bot avisa al recibirlo cuánto dura el audio y cuánto va a tardar. Pruebas reales: 11 min sin partir, 5,2 min; 6,6 min partido en 2 bloques, 2,3 min y 3,2 min en dos corridas del mismo audio (la API varía bastante). El piso lo marca el bloque más largo, así que cuanto más largo el audio, más se nota |
 | Audios largos | Desde `AUDIO_PARTIR_DESDE_SEGUNDOS` (6 min) el audio se parte con **ffmpeg** en bloques de `AUDIO_BLOQUE_SEGUNDOS` (4 min) y se transcriben `AUDIO_BLOQUES_EN_PARALELO` (4) a la vez. Sin ffmpeg, o si falla, se manda entero |
 | Modelos | `TRANSCRIPCION_MODELO=gpt-4o-transcribe-diarize` (separa hablantes, baja anunciada el 26/02/2027) y respaldo automático `gpt-transcribe` (sin hablantes) |
 | Formatos no soportados | AMR y AAC sin contenedor: el bot pide mandarlo como nota de voz o MP3/M4A/OGG |

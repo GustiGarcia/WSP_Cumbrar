@@ -270,7 +270,14 @@ Y un tercero, que cambió la decisión de fondo:
 - Cada bloque numera sus hablantes por su cuenta: los del bloque 2 pasan a ser `A2`, `B2`… para no dar por
   hecho que son la misma persona. La identificación por IA puede unificarlos por nombre, y para eso ahora se le
   muestran trozos de toda la reunión y no solo el principio. Si no se los identifica, el acta lo aclara.
-- **Prueba real:** audio de 6,6 min → 2 bloques → transcripción en 136 s (entero habrían sido unos 190 s).
+- **Prueba real de punta a punta** (audio de 6,6 min con tres voces, 2 bloques):
+  - Transcripción: 136 s en una corrida y 195 s en otra con el mismo audio. La API varía bastante, y el piso lo
+    marca el bloque más largo (4 min), así que la ganancia se nota más cuanto más largo es el audio.
+  - **Los hablantes se unificaron entre bloques:** `A=Laura, B=Martín, C=Sofía, A2=Sofía, B2=Laura, C2=Martín`.
+    En el acta no quedó ninguna etiqueta con número.
+  - Resumen, tareas (con link al calendario) y acta en Word: 206 s en total.
+- Ajuste a partir de la prueba: en los cortes el modelo devolvió una etiqueta rara (`Hablante @`) para un pedazo
+  de frase suelto; ahora esas etiquetas se descartan y la frase va sin hablante.
 
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 

@@ -13,6 +13,7 @@ Los audios largos se parten en bloques y se transcriben en paralelo
 """
 import asyncio
 import logging
+import re
 from dataclasses import dataclass, field
 
 import openai
@@ -139,10 +140,21 @@ def armar_transcripcion(segmentos: list[Segmento], duracion: float, modelo: str,
     )
 
 
+def etiqueta_valida(hablante: str) -> str:
+    """
+    Deja la etiqueta del hablante si tiene sentido (A, B, C...) y la descarta si no.
+    En los cortes entre bloques, el modelo a veces devuelve etiquetas raras como "@"
+    para un pedazo de frase suelto: mejor mostrar la frase sin hablante que inventar uno.
+    """
+    hablante = (hablante or "").strip()
+    return hablante if re.fullmatch(r"[A-Za-z][A-Za-z0-9 ]*", hablante) else ""
+
+
 def _segmentos_de(respuesta) -> list[Segmento]:
     """Pasa los segmentos que devuelve OpenAI a los nuestros."""
     return [
-        Segmento(inicio=float(getattr(s, "start", 0) or 0), texto=s.text or "", hablante=s.speaker or "")
+        Segmento(inicio=float(getattr(s, "start", 0) or 0), texto=s.text or "",
+                 hablante=etiqueta_valida(s.speaker))
         for s in (getattr(respuesta, "segments", None) or [])
     ]
 
