@@ -306,6 +306,18 @@ A partir del acta de una reunión real de 11 min: el texto quedaba picado y los 
   (/competencia), armar perfiles de empresas (/perfil)... Escribí /ayuda para ver todos los comandos." 370 tests.
 - **Pendiente:** completar la ficha con los datos reales de la consultora.
 
+### 03/12/2026: /nombres para el acta
+
+- En la reunión real de 11 min nadie se presentó y el acta quedó con "Hablante A" a "Hablante E".
+- **`/nombres A=Laura, B=Martín`** rehace el acta del último audio con esos nombres (transcripción, resumen y
+  responsables de las tareas), sin consultar a la IA. Corrige también nombres que la IA dedujo mal y se puede
+  hacer de a partes. Cuando la IA no identifica a nadie, el mensaje del audio ya sugiere el comando.
+- El último audio de cada persona se guarda 6 h en memoria (solo el texto, nunca el audio): `app/ultimo_audio.py`.
+- **Prueba real:** audio de dos voces sin presentaciones → acta con "Hablante A/B" y la sugerencia →
+  `/nombres A=Laura, B=Martín` → acta nueva con "Laura:", "Martín:" y la tarea a nombre de Martín.
+- De paso: el modelo que separa voces rechaza el glosario en cada pedido; ahora se recuerda y no se gasta un
+  pedido fallido por transcripción (ni uno por bloque en los audios largos). 384 tests.
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---

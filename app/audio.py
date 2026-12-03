@@ -18,6 +18,7 @@ El audio no se guarda: se procesa en memoria y se descarta.
 """
 import logging
 import math
+import re
 import time
 from functools import lru_cache
 from dataclasses import replace
@@ -39,6 +40,7 @@ from app.meta_parser import MensajeEntrante
 from app.respuestas import Adjunto, Consumo, Respuesta
 from app.skills import cargar_skills
 from app.tareas import Tarea, tareas_y_archivo, texto_tareas
+from app.ultimo_audio import AudioReciente, registro_audios
 from app.whatsapp_client import ErrorDescarga, descargar_media
 
 log = logging.getLogger(__name__)
@@ -153,6 +155,7 @@ async def ponerles_nombre(proveedor: ProveedorIA, transcripcion: Transcripcion) 
         texto=aplicar_nombres(transcripcion.texto, nombres),
         texto_con_tiempos=aplicar_nombres(transcripcion.texto_con_tiempos, nombres),
         hablantes_con_nombre=True,
+        nombres=nombres,
     )
 
 
@@ -285,7 +288,9 @@ async def responder_audio(
     # 3) Corregir los nombres propios y la jerga con el glosario ("clip-up" -> "ClickUp")
     transcripcion = await corregir_con_glosario(proveedor, transcripcion, config)
 
-    # 4) Ponerle nombre a cada hablante ("Hablante A" -> "Laura"), si se puede deducir
+    # 4) Ponerle nombre a cada hablante ("Hablante A" -> "Laura"), si se puede deducir.
+    #    Se guarda la versión sin nombres: con /nombres se puede corregir después.
+    sin_nombres = transcripcion
     if transcripcion.con_hablantes and config.identificar_hablantes:
         transcripcion = await ponerles_nombre(proveedor, transcripcion)
 
@@ -326,6 +331,116 @@ async def responder_audio(
     elif config.audio_transcripcion in ("txt", "archivo"):
         adjuntos.insert(0, armar_archivo_transcripcion(transcripcion))
 
+    # 8) Guardar el audio (sin el audio: solo el texto) para poder rehacer el acta con /nombres
+    if transcripcion.con_hablantes:
+        registro_audios().guardar(mensaje.numero, AudioReciente(
+            transcripcion=sin_nombres,
+            resumen=formatear_para_whatsapp(respuesta),
+            tareas=tareas,
+            nombres=dict(transcripcion.nombres),
+            nombres_ia=dict(transcripcion.nombres),
+        ))
+        if not transcripcion.hablantes_con_nombre:
+            texto += ("\n\n_No pude saber quién es cada hablante. Si querés el acta con nombres, "
+                      "mandame por ejemplo:_ /nombres A=Laura, B=Martín")
+
     # Los tokens los suma el procesador (envuelve el proveedor): acá va lo del audio.
     return Respuesta(texto, adjuntos,
                      Consumo("audio", skill.nombre, segundos_audio=transcripcion.duracion_segundos))
+
+
+# ---------- /nombres: rehacer el acta del último audio con los nombres reales ----------
+
+MENSAJE_NOMBRES_USO = (
+    "Decime quién es cada hablante del último audio, por ejemplo:\n"
+    "/nombres A=Laura, B=Martín\n"
+    "(las letras son las que aparecen en el acta: Hablante A, Hablante B...)"
+)
+MENSAJE_SIN_AUDIO = (
+    "No tengo un audio reciente tuyo para ponerle nombres. "
+    "Mandame la nota de voz de la reunión y después usá /nombres."
+)
+
+# "A=Laura", "A: Laura", "Hablante A = Laura", "B2=Martín"
+PATRON_ASIGNACION = re.compile(
+    r"(?:hablante\s+)?([A-Za-z]\d{0,2})\s*[=:]\s*([^,;\n=:]+)", re.IGNORECASE
+)
+
+
+def leer_asignaciones(texto: str) -> dict[str, str]:
+    """'A=Laura, B: Martín' -> {"A": "Laura", "B": "Martín"}. Lo que no se entiende, se ignora."""
+    nombres = {}
+    for etiqueta, nombre in PATRON_ASIGNACION.findall(texto or ""):
+        nombre = nombre.strip()
+        if nombre and len(nombre) <= 40:
+            nombres[etiqueta.upper()] = nombre
+    return nombres
+
+
+def etiquetas_de(texto: str) -> set[str]:
+    """Las etiquetas de hablante que aparecen en la transcripción: {"A", "B", "A2"...}."""
+    return set(re.findall(r"\bHablante ([A-Z]\d{0,2})\b", texto))
+
+
+def rehacer_con_nombres(pedido: str, numero: str, config: Configuracion) -> Respuesta:
+    """
+    /nombres A=Laura, B=Martín: rehace el acta del último audio con esos nombres.
+    No consulta a la IA: solo reemplaza las etiquetas y vuelve a armar el Word.
+    Los nombres nuevos pisan a los que había puesto la IA para esa misma letra.
+    """
+    nuevos = leer_asignaciones(pedido)
+    if not nuevos:
+        return Respuesta(MENSAJE_NOMBRES_USO)
+
+    audio = registro_audios().obtener(numero)
+    if audio is None:
+        return Respuesta(MENSAJE_SIN_AUDIO)
+
+    original = audio.transcripcion
+    existentes = etiquetas_de(original.texto)
+    desconocidas = sorted(set(nuevos) - existentes)
+    validos = {etiqueta: nombre for etiqueta, nombre in nuevos.items() if etiqueta in existentes}
+    if not validos:
+        return Respuesta(f"En el último audio no hay hablantes {', '.join(desconocidas)}. "
+                         f"Los que hay son: {', '.join(sorted(existentes)) or 'ninguno'}.")
+
+    nombres = {**audio.nombres, **validos}          # lo nuevo pisa lo que había puesto la IA
+    audio.nombres = nombres                          # así un segundo /nombres suma, no empieza de cero
+
+    transcripcion = replace(
+        original,
+        texto=aplicar_nombres(original.texto, nombres),
+        texto_con_tiempos=aplicar_nombres(original.texto_con_tiempos, nombres),
+        hablantes_con_nombre=True,
+        nombres=nombres,
+    )
+    # El resumen y las tareas se armaron con lo que había: se les cambian las etiquetas que quedaron
+    # ("Hablante D") y, si la IA se había equivocado, el nombre que había puesto para esa letra.
+    resumen = cambiar_nombres(audio.resumen, nombres, audio.nombres_ia)
+    tareas = [replace(t, responsable=cambiar_nombres(t.responsable, nombres, audio.nombres_ia))
+              for t in audio.tareas]
+
+    acta = armar_acta_word(resumen, transcripcion, ahora=audio.fecha, tareas=tareas)
+    lista = ", ".join(f"{etiqueta} = {nombre}" for etiqueta, nombre in sorted(validos.items()))
+    texto = f"✏️ Listo, rehice el acta con los nombres: {lista}."
+    if desconocidas:
+        texto += f"\n_No encontré en la reunión: {', '.join(desconocidas)}._"
+    faltan = sorted(existentes - set(nombres))
+    if faltan:
+        texto += f"\n_Siguen sin nombre: {', '.join(faltan)}._"
+    log.info("/nombres: acta rehecha con %s", lista)
+    return Respuesta(texto, [acta])
+
+
+def cambiar_nombres(texto: str, nombres: dict[str, str], previos: dict[str, str]) -> str:
+    """
+    Cambia en un texto ya armado (el resumen, el responsable de una tarea):
+    - "Hablante A" por el nombre nuevo;
+    - el nombre que había puesto la IA para esa letra, si ahora es otro.
+    """
+    texto = aplicar_nombres(texto, nombres)
+    for etiqueta, anterior in previos.items():
+        nuevo = nombres.get(etiqueta)
+        if nuevo and anterior and nuevo != anterior:
+            texto = re.sub(rf"\b{re.escape(anterior)}\b", nuevo, texto)
+    return texto

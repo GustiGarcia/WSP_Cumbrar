@@ -459,6 +459,17 @@ transcribe sin él y se avisa en el log. Y después, siempre, se corrigen los t�
 IA devuelve el mapa de errores (`{"a Comat": "Acomat"}`) y el reemplazo se hace en Python, así no puede
 reescribir la reunión. Es una consulta corta: ~2 s.
 
+**`/nombres`: el acta con los nombres reales.** Si nadie se presentó en la reunión, el acta queda con
+"Hablante A", "Hablante B"... y el bot avisa cómo corregirlo. Con `/nombres A=Laura, B=Martín` rehace el acta del
+último audio con esos nombres: en la transcripción, en el resumen y en el responsable de cada tarea. No consulta a
+la IA, así que es instantáneo y no gasta.
+
+- Sirve también para corregir un nombre que la IA dedujo mal: `/nombres A=Sofía` pisa su "A = Laura".
+- Se puede hacer de a partes: un segundo `/nombres C=Juan` suma a lo anterior.
+- Avisa qué letras no existen en la reunión y cuáles siguen sin nombre.
+- El último audio de cada persona se recuerda 6 horas, solo en memoria (`app/ultimo_audio.py`). El audio en sí
+  nunca se guarda: solo el texto.
+
 **Audios largos.** Transcribir una reunión entera es lento, así que desde 6 minutos el bot la parte en bloques
 y los transcribe en paralelo (`app/partir_audio.py`, con ffmpeg, que viene en la imagen de Docker).
 

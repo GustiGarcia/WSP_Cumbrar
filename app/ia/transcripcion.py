@@ -43,6 +43,11 @@ EXTENSION_POR_MIME = {
 }
 EXTENSIONES_ACEPTADAS = {"ogg", "mp3", "m4a", "mp4", "wav", "webm", "flac", "mpga", "mpeg"}
 
+# Modelos que ya rechazaron el glosario (keywords) en este arranque del bot. El que separa
+# voces lo rechaza siempre: sin esto, cada transcripción (y cada bloque) haría un pedido
+# fallido de más. La corrección del glosario se sigue haciendo después (app/glosario.py).
+MODELOS_SIN_GLOSARIO: set[str] = set()
+
 # Una intervención de hasta estos caracteres, metida entre dos tramos de otra persona,
 # se trata como una muletilla ("sí, sí", "mm-hmm") y no corta el párrafo de quien habla.
 MAXIMO_INTERRUPCION = 45
@@ -72,6 +77,7 @@ class Transcripcion:
     texto_con_tiempos: str = ""   # igual que texto, con [mm:ss] al principio de cada intervención
     modelo: str = ""
     hablantes_con_nombre: bool = False   # True si "Hablante A" ya se reemplazó por el nombre real
+    nombres: dict[str, str] = field(default_factory=dict)   # {"A": "Laura"}: los nombres que se pusieron
     # True si el audio se transcribió en bloques: las etiquetas de hablante de un bloque
     # no tienen por qué ser la misma persona que las de otro (ver transcribir_en_bloques).
     por_bloques: bool = False
@@ -231,13 +237,18 @@ async def transcribir_segmentos(api_key: str, modelo: str, audio: bytes, extensi
     cliente = AsyncOpenAI(api_key=api_key)
     archivo = (f"audio.{extension}", audio)
 
+    if modelo in MODELOS_SIN_GLOSARIO:
+        terminos = None      # ya sabemos que lo rechaza: no gastamos un pedido fallido
+
     try:
         try:
             respuesta = await _pedir_transcripcion(cliente, modelo, archivo, True, terminos)
         except openai.BadRequestError:
             if not terminos:
                 raise
-            log.warning("El modelo %s no aceptó el glosario: transcribo sin él", modelo)
+            log.warning("El modelo %s no aceptó el glosario: transcribo sin él "
+                        "(no se le vuelve a mandar hasta reiniciar el bot)", modelo)
+            MODELOS_SIN_GLOSARIO.add(modelo)
             terminos = None
             respuesta = await _pedir_transcripcion(cliente, modelo, archivo, True, None)
 

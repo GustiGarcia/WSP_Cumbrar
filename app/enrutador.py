@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 COMANDOS_AYUDA = {"/ayuda", "/help", "/start"}
 COMANDOS_NUEVO = {"/nuevo", "/reset", "/borrar"}
+COMANDOS_NOMBRES = {"/nombres", "/nombre", "/hablantes"}
 # /uso se arma en el procesador, que es el que tiene el número y el registro.
 COMANDOS_USO = {"/uso", "/consumo", "/gasto"}
 # /mandar también: necesita la lista de autorizados y la conversación.
@@ -39,12 +40,12 @@ class Eleccion:
 
 def es_comando_libre(texto: str) -> bool:
     """
-    True para los comandos que no consultan a la IA (/ayuda, /nuevo, /uso).
+    True para los comandos que no consultan a la IA (/ayuda, /nuevo, /uso, /nombres).
     El tope diario no los bloquea: quien llegó al límite igual tiene que poder
     pedir ayuda y ver su consumo.
     """
     comando = texto.strip().split(maxsplit=1)[0].lower() if texto.strip() else ""
-    return comando in COMANDOS_AYUDA | COMANDOS_NUEVO | COMANDOS_USO
+    return comando in COMANDOS_AYUDA | COMANDOS_NUEVO | COMANDOS_USO | COMANDOS_NOMBRES
 
 
 def texto_ayuda(skills: dict[str, Skill]) -> str:
@@ -54,6 +55,7 @@ def texto_ayuda(skills: dict[str, Skill]) -> str:
     lineas += [
         "/nuevo — Empezar una conversación nueva (olvida lo anterior)",
         "/uso — Ver cuántas consultas y tokens se gastaron hoy",
+        "/nombres A=Laura, B=Martín — Rehacer el acta del último audio con los nombres de cada hablante",
         "/mandar <nombre> — Reenviarle mi última respuesta a otra persona de la lista (te pido confirmación antes)",
         "",
         "También podés escribir sin comando y elijo la skill automáticamente. "
@@ -76,6 +78,10 @@ def buscar_por_comando(texto: str, skills: dict[str, Skill]) -> Eleccion | None:
 
     if comando in COMANDOS_NUEVO:
         return Eleccion(None, "", "nuevo", MENSAJE_NUEVO)
+
+    if comando in COMANDOS_NOMBRES:
+        # La consulta son las asignaciones (A=Laura...). El procesador rehace el acta.
+        return Eleccion(None, consulta, "nombres")
 
     if comando in COMANDOS_USO:
         # Sin respuesta_directa: la arma el procesador con el registro de uso.

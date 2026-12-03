@@ -19,7 +19,7 @@ import logging
 import time
 from functools import lru_cache
 
-from app.audio import responder_audio
+from app.audio import rehacer_con_nombres, responder_audio
 from app.autorizados import FiltroAutorizados, FuenteArchivo
 from app.config import Configuracion
 from app.confirmacion import (
@@ -235,6 +235,8 @@ async def generar_respuesta_ia(texto: str, config: Configuracion, numero: str = 
         memoria.olvidar(numero)
     if eleccion.como == "uso":
         return respuesta_de_uso(config, numero)
+    if eleccion.como == "nombres":
+        return rehacer_con_nombres(eleccion.consulta, numero, config)
     if eleccion.como == "mandar":
         return preparar_reenvio(eleccion.consulta, config, numero, nombre_quien_manda)
     if eleccion.respuesta_directa:

@@ -19,6 +19,13 @@ from app.ia.base import RespuestaIA
 from app.ia.transcripcion import Segmento, fusionar_interrupciones, transcribir_segmentos, unir_por_hablante
 
 
+@pytest.fixture(autouse=True)
+def modelos_sin_glosario_vacio(monkeypatch):
+    """Cada test arranca sin modelos marcados como que rechazan el glosario."""
+    from app.ia import transcripcion
+    monkeypatch.setattr(transcripcion, "MODELOS_SIN_GLOSARIO", set())
+
+
 class ProveedorFalso:
     """Proveedor de IA de mentira: contesta un texto fijo y anota cómo lo llamaron."""
     nombre = "falso"
@@ -257,3 +264,15 @@ def test_si_la_correccion_falla_la_transcripcion_queda_igual(tmp_path):
 
     assert nueva is t
     audio.obtener_glosario.cache_clear()
+
+
+def test_si_el_modelo_rechazo_el_glosario_no_se_lo_vuelve_a_mandar(monkeypatch):
+    pedidos = []
+    cliente_falso(monkeypatch, [error_400(), respuesta("uno"), respuesta("dos")], pedidos)
+
+    asyncio.run(transcribir_segmentos("k", "m", b"audio", "ogg", ["ClickUp"]))
+    asyncio.run(transcribir_segmentos("k", "m", b"audio", "ogg", ["ClickUp"]))
+
+    # 1er audio: intento con glosario (rechazado) + sin glosario. 2do audio: directo sin glosario.
+    assert len(pedidos) == 3
+    assert "keywords" not in pedidos[2]
