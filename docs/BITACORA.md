@@ -331,6 +331,17 @@ A partir del acta de una reunión real de 11 min: el texto quedaba picado y los 
   indicador, meta, responsable y fecha, en 6,5 s. "agregale una columna de presupuesto estimado" → la misma
   planilla con la columna nueva, en 3,5 s. Ejemplo en `docs/ejemplos/planilla_objetivos_ejemplo.xlsx`. 399 tests.
 
+### 04/12/2026: guía completa en PDF
+
+- `docs/Guia-completa-desde-cero.pdf` (sale de `scripts/armar_guia_desde_cero.py`): para gente que no programa.
+  Requisitos, paso a paso de Meta y OpenAI, dónde hacerlo correr (PC de la oficina, VPS y otras), instalación,
+  costos, seguridad, mantenimiento, lista de control y mejoras posibles.
+- Costos recalculados con precios del 04/12/2026: uso medio ~56 a 72 USD por mes. Es más que la estimación
+  anterior porque ahora suma las búsquedas web (10 USD cada 1.000) y el cobro de WhatsApp por respuesta pasadas
+  las 1.000 gratis. **Lo que más pesa es WhatsApp, no la IA.**
+- Anotado: el modelo de transcripción con hablantes se apaga el 26/02/2027; y desde enero de 2026 Meta prohíbe
+  los chatbots de IA de uso general en la API (este bot es una herramienta interna, pero hay que tenerlo en cuenta).
+
 **Estado de las ramas:** queda solo `main`, con todo unido (etapas 1 a 6, audios, memoria, acta en Word, nombres de hablantes y tareas al calendario). Cada etapa se trabajó en su rama y se unió con `git merge --ff-only`, así el historial queda derecho.
 
 ---
